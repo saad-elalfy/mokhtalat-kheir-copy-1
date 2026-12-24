@@ -2,7 +2,7 @@
 
 > **Document Path:** `specs/000-mkms-mvp/data-model.md`  
 > **Supporting Artifact for:** [`plan.md`](plan.md) (Phase 04 — `/speckit.plan`)  
-> **Status:** **Drafted — Pending Owner Review** *(Logical design only — **NO executable SQL, migrations, or API code**)*  
+> **Status:** **Approved by Project Owner (`DEC-048`, `2026-12-24`)** *(Logical design reference — Inc 1 foundation migrations written under `supabase/migrations/`)*  
 > **Scope Notice:** Covers approved domains `MOD-01`–`MOD-10` and `XCT-02`/`XCT-03` only (`SCOPE-01`). Every identifier uses UUID conceptually; every monetary amount uses exact fixed-precision decimal (`EGP`, `ROUND_HALF_UP` to 2 decimals); timestamps store UTC and display `Africa/Cairo`.
 
 ---

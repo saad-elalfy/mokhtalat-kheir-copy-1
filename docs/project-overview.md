@@ -2,7 +2,7 @@
 
 > **Project Code:** `MKMS`  
 > **Full Project Name:** Mokhtalat Kheir Management System  
-> **Phase Status:** Phase 00–04 **Completed & Approved (`2026-12-24`)** · Phase 05 (`/speckit.tasks`) **Drafted — Pending Owner Review**  
+> **Phase Status:** Phase 00–06 **Completed & Approved (`2026-12-24`, `DEC-048`–`DEC-050`)** · Phase 07 **Increment 01 (`T001`–`T007`) Authorized**  
 > **Last Updated:** 2026-12-24
 
 ---
@@ -84,7 +84,7 @@ Unless separately approved by the Project Owner, the following are excluded from
 
 ---
 
-## 6. Architecture Overview & Proposed Technology Stack
+## 6. Architecture Overview & Approved Technology Stack
 
 MKMS follows a **modular monolith** architecture organized into 10 clearly bounded business domains (`MOD-01`–`MOD-10`).
 
@@ -96,6 +96,6 @@ MKMS follows a **modular monolith** architecture organized into 10 clearly bound
 ## 7. Governance & Next Gate
 
 - **Phase 00–04 (`/speckit.constitution` → `/speckit.plan`):** Completed & Approved (`2026-12-24`, Constitution `v1.1.0` incl. `P16` / `UX-01`, `DEC-048`).
-- **Phase 05 (`/speckit.tasks`):** Drafted at [`specs/000-mkms-mvp/tasks.md`](../specs/000-mkms-mvp/tasks.md) — **Pending Owner Review**.
-- **No implementation authorized** until `/speckit.tasks` and `/speckit.analyze` gates are approved.
+- **Phase 05–06 (`/speckit.tasks` → `/speckit.analyze`):** Approved (`2026-12-24`, `DEC-049` / `DEC-050`).
+- **Phase 07 — Increment 01 (`T001`–`T007`):** Authorized; Increments 02–06 remain blocked pending Increment 01 verification & owner approval.
 - **Mandatory Pre-Production Gate:** Retention and deletion policy for sensitive national ID documents (`OQ-06`) must be approved and verified before production deployment.

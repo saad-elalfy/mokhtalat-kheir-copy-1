@@ -3,7 +3,7 @@
 > **Document Path:** `specs/000-mkms-mvp/plan.md`  
 > **Phase:** Phase 04 — `/speckit.plan` *(Planning Only — **NO code, SQL, migrations, installs, or configuration**)*  
 > **Owner Authorization:** Phase 03, Constitution **`v1.1.0`** (`P01`–`P16`, `UX-01`), and entry into Phase 04 **Approved (`2026-12-24`)**  
-> **Plan Status:** **Drafted — Pending Owner Review** *(Technology stack `OQ-14` / `DEC-006` remains **Proposed — NOT Approved**.)*  
+> **Plan Status:** **Approved by Project Owner (`DEC-048` / `DEC-050`, `2026-12-24`)** *(Stack `OQ-14` / `DEC-006` & planning-level `OQ-34` approved; exact Excel pkg/version verified in `T030`.)*  
 > **Scope Control:** `SCOPE-01` & `UX-01` (*One Page, One Primary Goal*) active.  
 > **Companion Planning Docs:** [`data-model.md`](data-model.md) (Logical Data Model & `OQ-34` Normalization) · [`ux-plan.md`](ux-plan.md) (UX/UI Architecture & Low-Fi Sketches)
 
@@ -97,7 +97,7 @@ Full 10-area design plan in **[`ux-plan.md`](ux-plan.md)** grounded in [`docs/ux
 
 ## 7. Risks, Unapproved Proposals & Approval Gate
 
-- **Unapproved Proposals Pending Owner Decision:** (1) **`OQ-14` / `DEC-006`** recommended stack (React/TS/Tailwind/Lucide + Supabase + Zod + maintained Excel library vs. Cloud SQL/Express alternative); (2) **`OQ-34`** planning-level Excel normalization/matching rules (`data-model.md` §4); (3) **UX/UI Architecture** screen inventory & low-fi layout (`ux-plan.md`).
+- **Superseded Planning Gate Note (`DEC-048` / `DEC-050`):** Recommendations (1) **`OQ-14` / `DEC-006`** stack, (2) **`OQ-34`** planning-level Excel normalization/matching rules (`data-model.md` §4), and (3) **UX/UI Architecture** (`ux-plan.md`) were **approved on `2026-12-24`**. Exact Excel pkg/version check stays deferred to `T030`. Per `F-01`/`DEC-050`, signed ID URL issuance uses Supabase Edge Functions in `T019`.
 - **Key Risks & Mitigations:**
   - *Excel library supply-chain risk:* Avoid legacy npm `xlsx@0.18.5`; pick maintained `exceljs` or official verified SheetJS build when approving stack.
   - *Flaky mobile connectivity:* No full offline sync in MVP → mitigate with idempotency keys, optimistic UI locks, and preserving form state on failure.

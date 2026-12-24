@@ -5,7 +5,7 @@
 > **Approval Status:** **Approved by Project Owner (`elfaunder@gmail.com`) — `2026-12-24`**  
 > **Constitutional Reference:** [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) (`v1.1.0`, **`P16`**) · [`docs/decision-log.md`](decision-log.md) (**`DEC-046`**)  
 > **Scope Control:** **`SCOPE-01` Active** — Usability is a mandatory product requirement, not an optional visual enhancement, and must **not** add new MVP modules or complexity.  
-> **Implementation Status:** **Reference Specification Only** — No screens, wireframes, mockups, or UI code are created in Phase 03.
+> **Implementation Status:** **Active Binding UX Standard** *(originated in Phase 03; `ux-plan.md` approved via `DEC-048`)*
 
 ---
 
@@ -96,7 +96,7 @@ When authorized by the Project Owner, Phase 04 (`/speckit.plan`) **must include 
 - **Constitution:** Reinforces `P01` (MVP First), `P03` (Mobile First), `P04` (Financial Integrity), `P06` (Privacy by Design), `P10` (Security First), and `P13` (Arabic First) via **`P16` (`UX-01`)**.
 - **Scope Control:** Complies with **`SCOPE-01`** (`DEC-045`) — adds clarity without expanding modules or workflows.
 - **Unchanged Deferrals & Gates:**
-  - `OQ-14` / `DEC-006`: Technology stack pending evaluation & approval in `/speckit.plan`.
+  - `OQ-14` / `DEC-006`: Technology stack **Approved** via `DEC-048` *(historical Phase 03 deferral superseded)*.
   - `OQ-06` / `DEC-017`: National ID retention & deletion policy (mandatory pre-production release gate).
   - `OQ-12` / `DEC-002`: Visual brand identity remains provisionally approved.
   - `OQ-13` / `DEC-003`: Official logo deferred (interim text logo active).

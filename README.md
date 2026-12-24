@@ -20,12 +20,13 @@
 | **Phase 02** | `/speckit.clarify` | **Closed & Approved (`2026-12-24`, `SCOPE-01` active)** |
 | **Phase 03** | `/speckit.checklist` + `UX-01` Amendment | **Approved by Owner (`2026-12-24`)** |
 | **Phase 04** | `/speckit.plan` *(incl. UX/UI Architecture)* | **Approved by Owner (`2026-12-24`, `DEC-048`)** |
-| **Phase 05** | `/speckit.tasks` | **Drafted — Pending Owner Review (`2026-12-24`)** |
-| **Phase 06+** | `/speckit.analyze` → `/speckit.implement` | **Not Started — Blocked Pending Task List Approval** |
+| **Phase 05** | `/speckit.tasks` | **Approved by Owner (`2026-12-24`, `DEC-049`)** |
+| **Phase 06** | `/speckit.analyze` | **Reviewed & Approved (`2026-12-24`, `DEC-050`)** |
+| **Phase 07** | `/speckit.implement` — **Increment 01 (`T001`–`T007`)** | **Authorized (`DEC-050`) — In Progress** *(Inc 02–06 NOT authorized)* |
 
 > **Scope & Legal Notices:**
 > - **جروب الخير** is a local charitable community group in El Mokhtalat, Mansoura. Do **not** represent it as a legally registered charity, association, or foundation (`OQ-11`).
-> - No application code, SQL migrations, dependency installs, Supabase/GitHub provisioning, or deployments are authorized during Phase 05.
+> - Only **Increment 01 (`T001`–`T007`)** is authorized in Phase 07; `T008`–`T038`, production provisioning, legacy imports, and deployment remain **NOT authorized**.
 
 ---
 
@@ -36,10 +37,10 @@
 | :--- | :--- | :--- |
 | **Project Constitution** | [`.specify/memory/constitution.md`](.specify/memory/constitution.md) | **Approved** `v1.1.0` principles (`P01`–`P16`, incl. `UX-01`), branding rules, quality gates, and governance |
 | **UX/UI Principles** | [`docs/ux-ui-principles.md`](docs/ux-ui-principles.md) | **Approved** `UX-01` philosophy, screen design rules, initial usability targets & Phase 04 UX/UI Architecture scope |
-| **Project Overview** | [`docs/project-overview.md`](docs/project-overview.md) | Identity, community background, approved MVP scope, non-goals, and proposed stack |
+| **Project Overview** | [`docs/project-overview.md`](docs/project-overview.md) | Identity, community background, approved MVP scope, non-goals, and approved stack |
 | **Business Glossary** | [`docs/glossary.md`](docs/glossary.md) | Bilingual (Arabic/English) domain and governance terminology |
 | **Feature Registry** | [`docs/feature-registry.md`](docs/feature-registry.md) | Modular monolith domains (`MOD-01`–`MOD-10`), spec status, and dependencies |
-| **Decision Log** | [`docs/decision-log.md`](docs/decision-log.md) | Approved (`DEC-001`–`DEC-048`), provisionally approved & deferred decisions |
+| **Decision Log** | [`docs/decision-log.md`](docs/decision-log.md) | Approved (`DEC-001`–`DEC-050`), provisionally approved & deferred decisions |
 | **Open Questions** | [`docs/open-questions.md`](docs/open-questions.md) | Closed decisions (`OQ-14`/`OQ-34` approved), deferred gates (`OQ-06`, `OQ-13`) & provisional `OQ-12` |
 | **Changelog** | [`docs/changelog.md`](docs/changelog.md) | Versioned history of constitution and specification updates |
 | **Compliance Checklist** | [`docs/checklists/constitution-compliance.md`](docs/checklists/constitution-compliance.md) | Approved Phase 00 verification and sign-off record |
@@ -56,7 +57,7 @@
 | **Phase 04 Integrated Plan** | [`specs/000-mkms-mvp/plan.md`](specs/000-mkms-mvp/plan.md) | Architecture, approved stack (`OQ-14`), security, increments & QA **Approved (`DEC-048`)** |
 | **Logical Data Model** | [`specs/000-mkms-mvp/data-model.md`](specs/000-mkms-mvp/data-model.md) | Logical entities, invariants, concurrency & approved `OQ-34` rules **Approved (`DEC-048`)** |
 | **UX/UI Architecture Plan** | [`specs/000-mkms-mvp/ux-plan.md`](specs/000-mkms-mvp/ux-plan.md) | 10-area `UX-01` architecture, screen table, low-fi sketches & targets **Approved (`DEC-048`)** |
-| **Phase 05 Task List** | [`specs/000-mkms-mvp/tasks.md`](specs/000-mkms-mvp/tasks.md) | Single executable task list (`T001`–`T038`, unchecked) *(Pending Owner Review)* |
+| **Phase 05 Task List** | [`specs/000-mkms-mvp/tasks.md`](specs/000-mkms-mvp/tasks.md) | Single executable task list (`T001`–`T038`, **Approved `DEC-049`**; Inc 01 authorized) |
 | **Specification Summary** | [`specs/000-mkms-mvp/summary.md`](specs/000-mkms-mvp/summary.md) | Audited counts, inventory & readiness summary |
 
 ---

@@ -3,7 +3,7 @@
 > **Document Path:** `specs/000-mkms-mvp/ux-plan.md`  
 > **Supporting Artifact for:** [`plan.md`](plan.md) (Phase 04 — `/speckit.plan`)  
 > **Binding Design Reference:** [`docs/ux-ui-principles.md`](../../docs/ux-ui-principles.md) (`UX-01` / Constitution `v1.1.0` `P16`)  
-> **Status:** **Drafted — Pending Owner Review** *(Architecture & low-fidelity Markdown sketches only — **NO HTML, React, mockups, or implemented UI**)*  
+> **Status:** **Approved by Project Owner (`DEC-048`, `2026-12-24`)** *(Architecture reference for implementation; usability targets remain untested until `T036`)*  
 > **Core Philosophy:** **One Page, One Primary Goal.**
 
 ---

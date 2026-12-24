@@ -2,7 +2,7 @@
 
 > **Phase 00 (`/speckit.constitution`):** **Completed & Approved** (`2026-12-24`)  
 > **Phase 01 (`/speckit.specify`) & Phase 02 (`/speckit.clarify`):** **Closed & Approved (`2026-12-24`)** — `SCOPE-01` active  
-> **Phase 03 (`/speckit.checklist`):** **Drafted / Pending Owner Review**  
+> **Phase 03–06:** **Approved (`2026-12-24`, `DEC-047`–`DEC-050`)** · **Phase 07 Inc 01 (`T001`–`T007`) Authorized**  
 > **Last Updated:** 2026-12-24
 
 Each row maps to one of the **10 Modular Monolith Business Domains** (`P09`). Child feature specs (`specs/<slug>/`) will be created only after `/speckit.checklist` review and explicit `/speckit.plan` authorization.
@@ -22,7 +22,7 @@ Each row maps to one of the **10 Modular Monolith Business Domains** (`P09`). Ch
 | `MOD-07` | **Bag Requests** | طلبات الشنط | Quantity-first requests without mandatory names, partial approvals, remaining quantities & history. | P0 | `MOD-01`, `MOD-02`, `MOD-06` | `OQ-04`, `OQ-10` | None | Approved Baseline |
 | `MOD-08` | **Bag Preparation & Distribution** | تجهيز وتوزيع الشنط | Prepared batches (partial in-kind link), handover custody, named/unnamed delivery, `A/S/M` propose / `A/S` approve links, confirmed returns & reserved disputed bags. | P0 | `MOD-01`, `MOD-02`, `MOD-06`, `MOD-07` | `OQ-04`, `OQ-10`, `OQ-20`, `OQ-21`, `OQ-25`, `OQ-32`, `OQ-33`, `OQ-35` | None | Approved Baseline |
 | `MOD-09` | **Dashboard & Reports** | لوحة التحكم والتقارير | Campaign-wide dashboards (`A/S`; `M` own ops), 11 reports, reserved/disputed & separated in-kind/carryover, no ID images. | P1 | `MOD-02`–`MOD-08` | `OQ-01`–`OQ-05`, `OQ-08`–`OQ-10`, `OQ-15`–`OQ-36` | None | Approved Baseline |
-| `MOD-10` | **Excel Import & Export** | استيراد وتصدير إكسل | Staged import, composite duplicate matching (incl. overlapping imports), blank status = `غير محدد`, non-PII (`A/S`) & PII (`A` / Explicit `S`) exports w/o ID images. | P1 | `MOD-02`–`MOD-09` | `OQ-08`, `OQ-09`, `OQ-22`, `OQ-23`, `OQ-33`, `OQ-34` | Algo in Plan (`OQ-34`) | Approved Baseline |
+| `MOD-10` | **Excel Import & Export** | استيراد وتصدير إكسل | Staged import, composite duplicate matching (incl. overlapping imports), blank status = `غير محدد`, non-PII (`A/S`) & PII (`A` / Explicit `S`) exports w/o ID images. | P1 | `MOD-02`–`MOD-09` | `OQ-08`, `OQ-09`, `OQ-22`, `OQ-23`, `OQ-33`, `OQ-34` | `T030` Excel pkg verify *(Plan rules approved `DEC-048`)* | Approved Baseline |
 
 ---
 
