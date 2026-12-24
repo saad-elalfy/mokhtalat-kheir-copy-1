@@ -1,0 +1,6 @@
+{
+  "name": "Mokhtalat Kheir",
+  "description": "Mokhtalat Kheir Management System (MKMS) — خير المختلط. Phase 00 Project Constitution documentation for جروب الخير in El Mokhtalat, Mansoura, Egypt.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
