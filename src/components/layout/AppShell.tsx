@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeftRight,
   BarChart3,
+  HandCoins,
   Home,
   LogOut,
   Menu,
   Package,
+  Receipt,
   Settings,
   Users,
-  Wallet,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -15,7 +17,7 @@ import { useCampaigns } from '../../features/campaigns/CampaignContext';
 import { CAMPAIGN_STATUS_LABELS_AR, ROLE_LABELS_AR } from '../../types/domain';
 import { StatusBadge } from '../ui/Primitives';
 
-export type AppRoute = 'home' | 'admin' | 'future';
+export type AppRoute = 'home' | 'donations' | 'expenses' | 'custody' | 'beneficiaries' | 'admin';
 
 interface NavItem {
   id: string;
@@ -45,12 +47,14 @@ export function AppShell({
 
   const primaryNav: NavItem[] = [
     { id: 'home', label: 'الرئيسية', icon: Home, route: 'home', visible: true },
-    { id: 'finance', label: 'المالية', icon: Wallet, futureIncrement: 'المرحلة 2', visible: true },
-    { id: 'bags', label: 'الشنط', icon: Package, futureIncrement: 'المرحلة 4', visible: true },
-    { id: 'beneficiaries', label: 'المستحقون', icon: Users, futureIncrement: 'المرحلة 3', visible: true },
+    { id: 'donations', label: 'التبرعات', icon: HandCoins, route: 'donations', visible: true },
+    { id: 'expenses', label: 'المصروفات', icon: Receipt, route: 'expenses', visible: true },
+    { id: 'custody', label: 'عهدتي', icon: ArrowLeftRight, route: 'custody', visible: true },
   ];
 
   const secondaryNav: NavItem[] = [
+    { id: 'beneficiaries', label: 'المستحقون', icon: Users, route: 'beneficiaries', visible: true },
+    { id: 'bags', label: 'الشنط والتوزيع', icon: Package, futureIncrement: 'المرحلة 4', visible: true },
     {
       id: 'reports',
       label: 'التقارير',
@@ -261,7 +265,9 @@ export function AppShell({
               type="button"
               onClick={() => setDrawerOpen(true)}
               className={`min-h-[58px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
-                currentRoute === 'admin' ? 'text-brand-primary' : 'text-text-secondary'
+                currentRoute === 'admin' || currentRoute === 'beneficiaries'
+                  ? 'text-brand-primary'
+                  : 'text-text-secondary'
               }`}
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
@@ -337,8 +343,7 @@ export function AppShell({
               </div>
 
               <p className="text-xs text-text-secondary leading-relaxed rounded-xl bg-surface-bg p-3">
-                الوحدات المالية والمستحقون والشنط والتقارير غير مفعلة بعد ضمن هذه المرحلة
-                التأسيسية.
+                وحدات الشنط والتوزيع والتقارير ستُفعل في المراحل القادمة بعد اعتماد هذه المرحلة.
               </p>
             </div>
 

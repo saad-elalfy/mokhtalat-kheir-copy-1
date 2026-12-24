@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../auth/AuthContext';
-import type { Campaign, CampaignRole } from '../../types/domain';
+import type { Campaign, CampaignMembership, CampaignRole } from '../../types/domain';
 
 interface CampaignContextValue {
   campaigns: Campaign[];
   selectedCampaign: Campaign | null;
   selectedCampaignId: string | null;
+  selectedMembership: CampaignMembership | null;
   selectedRole: CampaignRole | null;
   isCampaignAdmin: boolean;
   loading: boolean;
@@ -35,25 +36,30 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     setError(null);
 
-    const { data, error: fetchError } = await supabase
-      .from('campaigns')
-      .select('*')
-      .order('start_date', { ascending: false });
+    try {
+      const { data, error: fetchError } = await supabase
+        .from('campaigns')
+        .select('*')
+        .order('start_date', { ascending: false });
 
-    if (fetchError) {
+      if (fetchError) {
+        setCampaigns([]);
+        setError('تعذر تحميل قائمة الحملات المسندة إليك.');
+        setLoading(false);
+        return;
+      }
+
+      const loaded = (data as Campaign[] | null) ?? [];
+      setCampaigns(loaded);
+      setSelectedCampaignId((prev) => {
+        if (prev && loaded.some((c) => c.id === prev)) return prev;
+        const firstActive = loaded.find((c) => c.status === 'active');
+        return firstActive?.id ?? loaded[0]?.id ?? null;
+      });
+    } catch {
       setCampaigns([]);
-      setError('تعذر تحميل قائمة الحملات المسندة إليك.');
-      setLoading(false);
-      return;
+      setError('تعذر الاتصال بخادم Supabase لتحميل الحملات.');
     }
-
-    const loaded = (data as Campaign[] | null) ?? [];
-    setCampaigns(loaded);
-    setSelectedCampaignId((prev) => {
-      if (prev && loaded.some((c) => c.id === prev)) return prev;
-      const firstActive = loaded.find((c) => c.status === 'active');
-      return firstActive?.id ?? loaded[0]?.id ?? null;
-    });
     setLoading(false);
   }, [isActive, session]);
 
@@ -77,6 +83,7 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
         campaigns,
         selectedCampaign,
         selectedCampaignId,
+        selectedMembership,
         selectedRole,
         isCampaignAdmin,
         loading,

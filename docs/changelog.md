@@ -6,12 +6,33 @@ The format follows Semantic Versioning (`MAJOR.MINOR.PATCH`) as defined in Const
 
 ---
 
-## [1.1.0] — 2026-12-24 *(Phase 06 Closed `DEC-050`; Phase 07 Increment 01 `T001`–`T007` Partially Implemented Locally)*
+## [1.2.0] — 2026-12-24 *(Increment 03 `T017`–`T021` Implemented Locally; Live Supabase Token Not Exposed to Build Runtime)*
+
+### Implemented Locally (Phase 07 — Increment 03 `T017`–`T021` — 2026-12-24)
+- **Beneficiaries & Private ID Schema + RPCs:** Added `supabase/migrations/20261224000500_inc3_beneficiaries_schema.sql` (permanent `beneficiaries` with partial unique index on `national_id_normalized`, non-unique shared phones, `campaign_beneficiaries`, `beneficiary_id_documents` metadata only, append-only `sensitive_access_log` & `beneficiary_merge_history`, `OQ-06` deletion lock triggers, insert-only private `beneficiary-ids` bucket with zero client `SELECT`/`DELETE` policies) and `supabase/migrations/20261224000600_inc3_beneficiaries_rpcs.sql` (10 authenticated-only RPCs with masked IDs, duplicate pre-checks, scoped cross-campaign history, upload≠view enforcement, campaign-scope ID view authorization, Admin merge blocking conflicting national IDs, and System Admin access logs).
+- **Short-Lived Signed URL Edge Function (`F-01` / `DEC-050`):** Added `supabase/functions/sign-beneficiary-id/index.ts` issuing 60s signed URLs only after verifying caller JWT, campaign scope, and `grant_id_view` via `authorize_beneficiary_id_view_info` (writing allowed/denied entries to `sensitive_access_log`).
+- **Arabic RTL UI (`UX-01`):** Added `src/lib/beneficiary.ts`, `src/features/beneficiaries/{idDocumentStorage.ts,IdDocuments.tsx,BeneficiariesPage.tsx}`, `src/features/admin/BeneficiaryMerge.tsx`, wired `/beneficiaries` route in `AppShell`/`App`/`HomeInc1`, and added `دمج المستحقين` tab in `AdminPage`. Delete button stays disabled pending `OQ-06`.
+- **Blocker for Live Migration Execution:** `SUPABASE_ACCESS_TOKEN` was not present in the build container environment (`printenv` / `.env*`), so pending migrations (`000200` verification, `000300`, `000400`, `000500`, `000600`), Edge Function deployment, and live multi-user RLS/storage tests remain unexecuted.
+
+---
+
+## [1.1.0] — 2026-12-24 *(Phase 07 Increment 01 Foundation Executed; Increment 02 `T008`–`T016` Implemented Locally)*
+
+### Implemented Locally (Phase 07 — Increment 02 `T008`–`T016` — 2026-12-24)
+- **Financial Schema & Trusted RPC Migrations:** Added `supabase/migrations/20261224000300_inc2_financial_schema.sql` (9 RLS-enabled, write-revoked tables, immutability triggers, single-source-of-truth balance derivation `compute_custody_balance_internal()`, exception-safe private receipt Storage helpers) and `supabase/migrations/20261224000400_inc2_financial_rpcs.sql` (12 authenticated-only RPCs covering cash/in-kind donations, record-first & manual mixed-split expenses, strict non-self expense review queue, partial/multi-expense reimbursements, internal transfers with recipient confirmation and `disputed_reserved` hold, Admin-only documented reversals, campaign closure snapshots/carryover/reopen).
+- **Fixed PL/pgSQL syntax bug in `review_expense()`:** Added `null;` inside empty `elsif` valid-transition branches prior to SQL delivery.
+- **Exact EGP Math & UI Screens (`UX-01`, Arabic RTL):** Added `src/lib/money.ts` (`BigInt` cents + `qty × unit_price` pre-rounding), extended `src/types/domain.ts` & `src/lib/validation.ts`, and implemented `DonationsPage`, `ExpensesPage` (`ExpenseForm`, `ExpenseReview`, `Reimbursements`, private `receiptStorage`), `CustodyPage`, `CampaignClosure` (in `AdminPage`), `ReversalModal`, and updated navigation/`HomeInc1`.
+- **Unit & Static Tests Passed (30/30):** `tests/inc1/unit.test.ts` + `tests/inc2/unit.test.ts`, `tsc --noEmit`, and production build all passed locally.
+- **Unresolved Increment 01 & Increment 02 Items (NOT claimed passed):**
+  - Increment 01 `20261224000200_inc1_rpcs.sql` execution on `mokhtalat-kheir-dev` has not yet been confirmed (must run before Inc 02 migrations).
+  - Increment 01 live RLS suite (`tests/inc1/rls.live.test.ts`) remains unexecuted (needs synthetic test users & confirmed RPC migration).
+  - Increment 01 manual mobile RTL viewport walkthrough remains pending.
+  - Increment 02 SQL migrations (`000300`, `000400`) have not yet been executed on `mokhtalat-kheir-dev`; live multi-user RLS/financial race/receipt storage tests and mobile RTL QA remain pending.
 
 ### Implemented Locally (Phase 07 — Increment 01 `T001`–`T007` — 2026-12-24)
 - **Phase 06 (`/speckit.analyze`) Closed (`DEC-049`, `DEC-050`):** Recorded owner approval of the 38-task baseline and minimal resolutions for `F-01`–`F-05` (`F-01` deferred to `T010`/`T019`, `F-04` note on `T016`, `F-05` note on `T038`).
 - **Local Increment 01 Foundation Built:** Added `@supabase/supabase-js` & `zod`, RTL design tokens (`OQ-12` provisional, `OQ-13` interim text logo), normalization helpers (`٠-٩`→`0-9`, `ROUND_HALF_UP`, `Africa/Cairo`), env fail-closed validator, reusable Arabic UI primitives, core Supabase SQL migrations (`MOD-01`/`MOD-02`/`XCT-02` w/ RLS & immutable `audit_log`), locked RPCs, one-time owner Admin bootstrap template, synthetic seed fixture, Arabic setup guide (`docs/inc1-setup.md`), real Auth/Shell/Home/`/admin` screens, and Inc 1 unit + live RLS test harnesses.
-- **External Blockers (No Mock Auth / No Fake Data):** Private GitHub repo and dev Supabase project (`mokhtalat-kheir-dev`) are not configured here. Live migrations, Auth/RLS tests, and browser viewport sign-off remain pending. All task checkboxes remain `[ ]`; **`T008`–`T038` untouched**.
+- **External Status:** Owner confirmed `20261224000100_inc1_foundation.sql` and initial Admin bootstrap (`e8327fbf-9b77-4189-930a-08775d9d5b02`) succeeded on `mokhtalat-kheir-dev`. Confirmation of `20261224000200_inc1_rpcs.sql`, live `rls.live.test.ts`, and mobile viewport sign-off remain pending.
 
 ### Approved (Phase 04 Closure & Phase 05 Authorization — 2026-12-24)
 - **Project Owner (`elfaunder@gmail.com`) approved Phase 04** (`plan.md`, `data-model.md`, `ux-plan.md`), planning-level **`OQ-34`** Excel normalization/matching rules, 6 implementation increments, and **`DEC-006` / `OQ-14` stack** (React, TypeScript, Tailwind CSS, Lucide, Supabase PostgreSQL/Auth/Private Storage/RLS, Zod, GitHub, maintained Excel library approach — exact Excel pkg/version verified in `T030`; no `shadcn/ui` or heavy charting by default) (`DEC-048`).

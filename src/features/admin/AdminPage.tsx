@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { useCampaigns } from '../campaigns/CampaignContext';
 import { CampaignsSection } from './CampaignsSection';
+import { CampaignClosure } from './CampaignClosure';
+import { BeneficiaryMerge } from './BeneficiaryMerge';
 import { TeamSection } from './TeamSection';
 import { AuditLogView } from './AuditLogView';
 import { Button } from '../../components/ui/Button';
 import { FeedbackBanner } from '../../components/ui/Primitives';
 
-type AdminTab = 'campaigns' | 'team' | 'audit';
+type AdminTab = 'campaigns' | 'closure' | 'beneficiaries' | 'team' | 'audit';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
   const { isSystemAdmin } = useAuth();
@@ -35,7 +37,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
         <div>
           <h1 className="text-xl font-bold text-text-primary">إدارة الحملة والفريق</h1>
           <p className="text-sm text-text-secondary">
-            إعدادات التأسيس فقط — استيراد إكسل ودمج المستحقين وحل النزاعات في مراحل لاحقة.
+            الحملات والأرصدة الافتتاحية، التسوية والإغلاق والترحيل، الفريق، وسجل التدقيق.
           </p>
         </div>
         <Button variant="secondary" onClick={onBack}>
@@ -56,6 +58,48 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
           }`}
         >
           الحملات والأرصدة الافتتاحية
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'closure'}
+          onClick={() => setTab('closure')}
+          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold cursor-pointer border ${
+            tab === 'closure'
+              ? 'bg-brand-primary text-white border-brand-primary'
+              : 'bg-surface-card text-text-primary border-border-subtle'
+          }`}
+        >
+          الإغلاق والتسوية
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'beneficiaries'}
+          onClick={() => setTab('beneficiaries')}
+          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold cursor-pointer border ${
+            tab === 'beneficiaries'
+              ? 'bg-brand-primary text-white border-brand-primary'
+              : 'bg-surface-card text-text-primary border-border-subtle'
+          }`}
+        >
+          دمج المستحقين
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'beneficiaries'}
+          onClick={() => setTab('beneficiaries')}
+          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold cursor-pointer border ${
+            tab === 'beneficiaries'
+              ? 'bg-brand-primary text-white border-brand-primary'
+              : 'bg-surface-card text-text-primary border-border-subtle'
+          }`}
+        >
+          دمج المستحقين
         </button>
 
         {isSystemAdmin && (
@@ -91,6 +135,8 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
       </div>
 
       {tab === 'campaigns' && <CampaignsSection />}
+      {tab === 'closure' && <CampaignClosure />}
+      {tab === 'beneficiaries' && <BeneficiaryMerge />}
       {tab === 'team' && <TeamSection />}
       {tab === 'audit' && <AuditLogView />}
     </div>

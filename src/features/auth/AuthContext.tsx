@@ -36,40 +36,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     setError(null);
-    const { data: profileData, error: profileError } = await supabase
-      .from('user_profiles')
-      .select('*')
-      .eq('id', activeSession.user.id)
-      .maybeSingle();
+    try {
+      const { data: profileData, error: profileError } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .eq('id', activeSession.user.id)
+        .maybeSingle();
 
-    if (profileError) {
+      if (profileError) {
+        setProfile(null);
+        setMemberships([]);
+        setError('تعذر قراءة ملف الحساب من الخادم. تأكد من تطبيق ترحيلات قاعدة البيانات.');
+        setLoading(false);
+        return;
+      }
+
+      const loadedProfile = (profileData as UserProfile | null) ?? null;
+      setProfile(loadedProfile);
+
+      if (!loadedProfile || loadedProfile.status !== 'active') {
+        setMemberships([]);
+        setLoading(false);
+        return;
+      }
+
+      const { data: memData, error: memError } = await supabase
+        .from('campaign_memberships')
+        .select('*')
+        .eq('user_id', activeSession.user.id)
+        .eq('is_active', true);
+
+      if (memError) {
+        setMemberships([]);
+        setError('تعذر تحميل عضويات الحملات.');
+      } else {
+        setMemberships((memData as CampaignMembership[] | null) ?? []);
+      }
+    } catch {
       setProfile(null);
       setMemberships([]);
-      setError('تعذر قراءة ملف الحساب من الخادم. تأكد من تطبيق ترحيلات قاعدة البيانات.');
-      setLoading(false);
-      return;
-    }
-
-    const loadedProfile = (profileData as UserProfile | null) ?? null;
-    setProfile(loadedProfile);
-
-    if (!loadedProfile || loadedProfile.status !== 'active') {
-      setMemberships([]);
-      setLoading(false);
-      return;
-    }
-
-    const { data: memData, error: memError } = await supabase
-      .from('campaign_memberships')
-      .select('*')
-      .eq('user_id', activeSession.user.id)
-      .eq('is_active', true);
-
-    if (memError) {
-      setMemberships([]);
-      setError('تعذر تحميل عضويات الحملات.');
-    } else {
-      setMemberships((memData as CampaignMembership[] | null) ?? []);
+      setError('تعذر الاتصال بخادم Supabase مؤقتاً. تحقق من الاتصال ثم أعد المحاولة.');
     }
 
     setLoading(false);
@@ -82,11 +88,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session ?? null);
-      void loadAccountData(data.session ?? null);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        setSession(data.session ?? null);
+        void loadAccountData(data.session ?? null);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setSession(null);
+        setError('تعذر التحقق من الجلسة الحالية مؤقتاً.');
+        setLoading(false);
+      });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;

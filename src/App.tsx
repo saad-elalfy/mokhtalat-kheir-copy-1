@@ -3,9 +3,14 @@ import { AuthProvider, useAuth } from './features/auth/AuthContext';
 import { LoginPage } from './features/auth/LoginPage';
 import { CampaignProvider } from './features/campaigns/CampaignContext';
 import { AdminPage } from './features/admin/AdminPage';
+import { DonationsPage } from './features/donations/DonationsPage';
+import { ExpensesPage } from './features/expenses/ExpensesPage';
+import { CustodyPage } from './features/custody/CustodyPage';
+import { BeneficiariesPage } from './features/beneficiaries/BeneficiariesPage';
 import { AppShell, type AppRoute } from './components/layout/AppShell';
 import { HomeInc1 } from './HomeInc1';
 import { Button } from './components/ui/Button';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { Card, FeedbackBanner, LoadingState } from './components/ui/Primitives';
 
 function AuthenticatedGate() {
@@ -52,8 +57,16 @@ function AuthenticatedGate() {
       <AppShell currentRoute={route} onNavigate={setRoute}>
         {route === 'admin' ? (
           <AdminPage onBack={() => setRoute('home')} />
+        ) : route === 'donations' ? (
+          <DonationsPage />
+        ) : route === 'expenses' ? (
+          <ExpensesPage />
+        ) : route === 'custody' ? (
+          <CustodyPage />
+        ) : route === 'beneficiaries' ? (
+          <BeneficiariesPage />
         ) : (
-          <HomeInc1 onOpenAdmin={() => setRoute('admin')} />
+          <HomeInc1 onNavigate={setRoute} />
         )}
       </AppShell>
     </CampaignProvider>
@@ -62,8 +75,10 @@ function AuthenticatedGate() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AuthenticatedGate />
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <AuthenticatedGate />
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
