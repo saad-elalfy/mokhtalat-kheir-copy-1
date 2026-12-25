@@ -101,12 +101,11 @@ export const membershipSchema = z
       val.role === 'member' &&
       (val.grant_id_view ||
         val.grant_cross_campaign_aid_history ||
-        val.grant_pii_export ||
-        val.grant_treasury_custodian)
+        val.grant_pii_export)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'الصلاحيات الحساسة (عرض الهوية/الخزينة/السجل بين الحملات/تصدير بيانات المستحقين) غير متاحة لدور عضو الفريق.',
+        message: 'صلاحيات عرض الهوية أو السجل بين الحملات أو التصدير غير متاحة لدور عضو الفريق.',
         path: ['role'],
       });
     }
@@ -126,8 +125,6 @@ export const donationSchema = z
     donation_kind: z.enum(['cash', 'in_kind']),
     donation_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'تاريخ التبرع غير صحيح.'),
     collector_user_id: z.string().uuid('يرجى اختيار المحصل.'),
-    custodian_kind: z.enum(['treasury', 'member']),
-    custodian_user_id: z.string().optional(),
     amount_raw: z.string().optional(),
     item_name: z.string().trim().optional(),
     quantity_raw: z.string().optional(),
@@ -141,9 +138,6 @@ export const donationSchema = z
     notes: z.string().trim().max(500).optional(),
   })
   .superRefine((val, ctx) => {
-    if (val.custodian_kind === 'member' && (!val.custodian_user_id || !z.string().uuid().safeParse(val.custodian_user_id).success)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'يرجى اختيار العضو صاحب العهدة.', path: ['custodian_user_id'] });
-    }
     if (val.donation_kind === 'cash') {
       const cents = parseEgpToCents(val.amount_raw);
       if (cents === null || cents <= 0n) {
@@ -196,26 +190,26 @@ export const expenseSchema = z
     if (val.funding_mode === 'mixed') {
       const campCents = parseEgpToCents(val.campaign_funded_raw);
       const persCents = parseEgpToCents(val.personal_funded_raw);
-      if (campCents === null || campCents < 0n) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'أدخل حصة الحملة بشكل صحيح.', path: ['campaign_funded_raw'] });
+      if (campCents === null || campCents <= 0n) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'في الدفع المختلط يجب أن يكون المبلغ المدفوع من أموال الحملة أكبر من صفر.', path: ['campaign_funded_raw'] });
         return;
       }
-      if (persCents === null || persCents < 0n) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'أدخل الحصة الشخصية بشكل صحيح.', path: ['personal_funded_raw'] });
+      if (persCents === null || persCents <= 0n) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'في الدفع المختلط يجب أن يكون المبلغ المدفوع من المال الشخصي أكبر من صفر.', path: ['personal_funded_raw'] });
         return;
       }
       if (campCents + persCents !== totalCents) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'يجب أن يساوي (حصة الحملة + الحصة الشخصية) إجمالي المصروف تماماً.',
+          message: 'يجب أن يساوي (المبلغ من أموال الحملة + المبلغ من المال الشخصي) إجمالي المصروف تماماً.',
           path: ['campaign_funded_raw'],
         });
       }
     }
 
-    if (val.funding_mode === 'campaign' || (val.funding_mode === 'mixed' && (parseEgpToCents(val.campaign_funded_raw) ?? 0n) > 0n)) {
+    if (val.funding_mode === 'campaign' || val.funding_mode === 'mixed') {
       if (!val.payment_custodian_kind) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'يرجى تحديد مصدر الدفع من أموال الحملة.', path: ['payment_custodian_kind'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'يرجى تحديد العهدة المستخدمة للدفع.', path: ['payment_custodian_kind'] });
       }
       if (
         val.payment_custodian_kind === 'member' &&
@@ -324,47 +318,268 @@ export const beneficiaryMergeSchema = z
     path: ['target_id'],
   });
 
-
 // =============================================================================
-// Increment 03 — Beneficiary & Merge Validation Schemas (MOD-06)
+// Increment 04 — Bag Requests, Preparation, Handover & Distribution (MOD-07/08)
 // =============================================================================
 
-export const beneficiarySchema = z
+export function parsePositiveInt(raw: string | undefined | null): number | null {
+  if (!raw) return null;
+  const clean = normalizeDigits(raw).trim();
+  if (!/^[0-9]+$/.test(clean)) return null;
+  const n = Number(clean);
+  if (!Number.isSafeInteger(n) || n <= 0 || n > 100000) return null;
+  return n;
+}
+
+const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+
+export const bagRequestSchema = z
   .object({
     campaign_id: z.string().uuid('يرجى اختيار حملة صحيحة.'),
-    full_name: z.string().trim().min(2, 'الاسم الكامل للمستحق مطلوب (حرفان على الأقل).').max(150),
-    nickname: z.string().trim().max(80).optional(),
-    phone: z.string().trim().max(30).optional(),
-    phone_owner: z.string().trim().max(80).optional(),
-    address: z.string().trim().max(250).optional(),
-    referral: z.string().trim().max(120).optional(),
-    family_info: z.string().trim().max(300).optional(),
+    requested_qty_raw: z.string().trim().min(1, 'يرجى إدخال عدد الشنط المطلوبة.'),
+    request_date: z.string().regex(isoDateRegex, 'تاريخ الطلب غير صحيح.'),
+    beneficiary_hints: z.string().trim().max(500).optional(),
     notes: z.string().trim().max(500).optional(),
-    allocation_notes: z.string().trim().max(300).optional(),
-    national_id_raw: z.string().trim().optional(),
   })
   .superRefine((val, ctx) => {
-    if (val.national_id_raw) {
-      const normalized = normalizeDigits(val.national_id_raw).replace(/[^0-9]/g, '');
-      if (normalized && !/^[0-9]{14}$/.test(normalized)) {
+    if (parsePositiveInt(val.requested_qty_raw) === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'أدخل عدداً صحيحاً موجباً للشنط (1 إلى 100,000).',
+        path: ['requested_qty_raw'],
+      });
+    }
+  });
+
+export const bagReviewSchema = z
+  .object({
+    request_id: z.string().uuid(),
+    decision: z.enum(['approve', 'reject']),
+    requested_qty: z.number().int().positive(),
+    approved_qty_raw: z.string().optional(),
+    decision_notes: z.string().trim().max(500).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.decision === 'approve') {
+      const qty = parsePositiveInt(val.approved_qty_raw);
+      if (qty === null || qty > val.requested_qty) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'الرقم القومي يجب أن يتكون من 14 رقماً (أو اتركه فارغاً).',
-          path: ['national_id_raw'],
+          message: `الكمية المعتمدة يجب أن تكون بين 1 و ${val.requested_qty}.`,
+          path: ['approved_qty_raw'],
         });
       }
     }
   });
 
-export const beneficiaryMergeSchema = z
+export const bagPrepSchema = z
   .object({
-    source_id: z.string().uuid(),
-    target_id: z.string().uuid(),
-    reason: z.string().trim().min(5, 'سبب الدمج اليدوي مطلوب (5 أحرف على الأقل).').max(500),
+    campaign_id: z.string().uuid(),
+    qty_prepared_raw: z.string().trim().min(1, 'يرجى إدخال عدد الشنط المجهزة.'),
+    batch_date: z.string().regex(isoDateRegex, 'تاريخ التجهيز غير صحيح.'),
+    batch_ref: z.string().trim().max(80).optional(),
+    notes: z.string().trim().max(500).optional(),
+    in_kind_donation_id: z.string().optional(),
+    in_kind_consumed_raw: z.string().optional(),
+    in_kind_remaining_qty: z.string().optional(),
   })
-  .refine((val) => val.source_id !== val.target_id, {
-    message: 'لا يمكن دمج السجل مع نفسه.',
-    path: ['target_id'],
+  .superRefine((val, ctx) => {
+    if (parsePositiveInt(val.qty_prepared_raw) === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'أدخل عدداً صحيحاً موجباً للشنط المجهزة.',
+        path: ['qty_prepared_raw'],
+      });
+    }
+    if (val.in_kind_donation_id && val.in_kind_donation_id.trim() !== '') {
+      if (!z.string().uuid().safeParse(val.in_kind_donation_id).success) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'يرجى اختيار تبرع عيني صالح.',
+          path: ['in_kind_donation_id'],
+        });
+      }
+      if (!isPositiveFiniteDecimal(val.in_kind_consumed_raw)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'أدخل كمية استهلاك عيني موجبة وصحيحة.',
+          path: ['in_kind_consumed_raw'],
+        });
+      } else if (val.in_kind_remaining_qty !== undefined) {
+        const used = Number(normalizeDigits(val.in_kind_consumed_raw ?? ''));
+        const rem = Number(normalizeDigits(val.in_kind_remaining_qty));
+        if (Number.isFinite(used) && Number.isFinite(rem) && used > rem + 1e-9) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `الكمية المستهلكة تتجاوز المتبقي من الصنف العيني (${val.in_kind_remaining_qty}).`,
+            path: ['in_kind_consumed_raw'],
+          });
+        }
+      }
+    }
   });
 
+export const bagHandoverSchema = z
+  .object({
+    campaign_id: z.string().uuid(),
+    member_user_id: z.string().uuid('يرجى اختيار العضو المستلم.'),
+    qty_raw: z.string().trim().min(1, 'يرجى إدخال عدد الشنط المسلّمة للعضو.'),
+    request_id: z.string().optional(),
+    handover_date: z.string().regex(isoDateRegex, 'تاريخ التسليم غير صحيح.'),
+    available_stock_qty: z.number().int().nonnegative().optional(),
+    request_remaining_qty: z.number().int().nonnegative().optional(),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const qty = parsePositiveInt(val.qty_raw);
+    if (qty === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'أدخل عدداً صحيحاً موجباً للتسليم.',
+        path: ['qty_raw'],
+      });
+      return;
+    }
+    if (val.available_stock_qty !== undefined && qty > val.available_stock_qty) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `الكمية تتجاوز الشنط المتاحة حالياً (${val.available_stock_qty}).`,
+        path: ['qty_raw'],
+      });
+    }
+    if (val.request_id && val.request_remaining_qty !== undefined && qty > val.request_remaining_qty) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `الكمية تتجاوز المتبقي المعتمد في الطلب (${val.request_remaining_qty}).`,
+        path: ['qty_raw'],
+      });
+    }
+  });
+
+export const bagDistributionSchema = z
+  .object({
+    campaign_id: z.string().uuid(),
+    distribution_kind: z.enum(['named', 'unnamed']),
+    member_user_id: z.string().uuid('يرجى تحديد صاحب العهدة.'),
+    beneficiary_id: z.string().optional(),
+    qty_raw: z.string().trim().min(1, 'يرجى إدخال عدد الشنط الموزعة.'),
+    distribution_date: z.string().regex(isoDateRegex, 'تاريخ التوزيع غير صحيح.'),
+    area: z.string().trim().max(120).optional(),
+    notes: z.string().trim().max(500).optional(),
+    is_additional_delivery: z.boolean(),
+    additional_reason: z.string().trim().max(300).optional(),
+    available_custody_qty: z.number().int().nonnegative().optional(),
+  })
+  .superRefine((val, ctx) => {
+    const qty = parsePositiveInt(val.qty_raw);
+    if (qty === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'أدخل عدداً صحيحاً موجباً للشنط.',
+        path: ['qty_raw'],
+      });
+      return;
+    }
+    if (val.available_custody_qty !== undefined && qty > val.available_custody_qty) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `الكمية تتجاوز عهدة الشنط المتاحة (${val.available_custody_qty}).`,
+        path: ['qty_raw'],
+      });
+    }
+    if (val.distribution_kind === 'named') {
+      if (!val.beneficiary_id || !z.string().uuid().safeParse(val.beneficiary_id).success) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'يرجى اختيار المستحق المسجل.',
+          path: ['beneficiary_id'],
+        });
+      }
+      if (val.is_additional_delivery && (!val.additional_reason || val.additional_reason.length < 3)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'سبب التسليم الإضافي مطلوب (3 أحرف على الأقل).',
+          path: ['additional_reason'],
+        });
+      }
+    }
+  });
+
+export const bagLinkProposalSchema = z
+  .object({
+    campaign_id: z.string().uuid(),
+    source_unnamed_id: z.string().uuid('يرجى اختيار سجل التوزيع العام.'),
+    beneficiary_id: z.string().uuid('يرجى اختيار المستحق.'),
+    qty_raw: z.string().trim().min(1, 'يرجى إدخال الكمية المراد ربطها.'),
+    remaining_unnamed_qty: z.number().int().nonnegative().optional(),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const qty = parsePositiveInt(val.qty_raw);
+    if (qty === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'أدخل عدداً صحيحاً موجباً.',
+        path: ['qty_raw'],
+      });
+      return;
+    }
+    if (val.remaining_unnamed_qty !== undefined && qty > val.remaining_unnamed_qty) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `الكمية تتجاوز المتبقي من التوزيع العام (${val.remaining_unnamed_qty}).`,
+        path: ['qty_raw'],
+      });
+    }
+  });
+
+export const bagIssueSchema = z
+  .object({
+    campaign_id: z.string().uuid(),
+    issue_kind: z.enum(['return', 'damage', 'loss']),
+    source_kind: z.enum(['member_custody', 'available_stock']),
+    member_user_id: z.string().optional(),
+    qty_raw: z.string().trim().min(1, 'يرجى إدخال الكمية.'),
+    issue_date: z.string().regex(isoDateRegex, 'تاريخ الحركة غير صحيح.'),
+    reason: z.string().trim().min(3, 'يرجى توضيح السبب (3 أحرف على الأقل).').max(500),
+    max_qty: z.number().int().nonnegative().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.source_kind === 'available_stock' && val.issue_kind === 'return') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'لا يمكن تسجيل مرتجع من المخزون المتاح نفسه.',
+        path: ['issue_kind'],
+      });
+    }
+    if (val.source_kind === 'member_custody' && (!val.member_user_id || !z.string().uuid().safeParse(val.member_user_id).success)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'يرجى تحديد العضو صاحب العهدة.',
+        path: ['member_user_id'],
+      });
+    }
+    const qty = parsePositiveInt(val.qty_raw);
+    if (qty === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'أدخل عدداً صحيحاً موجباً.',
+        path: ['qty_raw'],
+      });
+      return;
+    }
+    if (val.max_qty !== undefined && qty > val.max_qty) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `الكمية تتجاوز الرصيد المتاح (${val.max_qty}).`,
+        path: ['qty_raw'],
+      });
+    }
+  });
+
+export const bagDisputeResolutionSchema = z.object({
+  issue_id: z.string().uuid(),
+  outcome: z.enum(['restored_to_available', 'confirmed_loss_damage', 'returned_to_custody']),
+  reason: z.string().trim().min(5, 'سبب التسوية الموثق مطلوب (5 أحرف على الأقل).').max(500),
+});
 

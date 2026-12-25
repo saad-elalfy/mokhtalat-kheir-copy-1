@@ -77,11 +77,12 @@ export function TeamSection() {
     }
   }, [campaigns, selectedCampaignId]);
 
-  // Clear member-disallowed sensitive grants automatically when switching role to member
+  // Clear member-disallowed sensitive PII grants when switching to member.
+  // grant_treasury_custodian IS allowed on any active role so a dedicated Treasurer
+  // can operate the treasury without needing Admin/Supervisor permissions.
   useEffect(() => {
     if (role === 'member') {
       setGrantIdView(false);
-      setGrantTreasury(false);
       setGrantCrossHistory(false);
       setGrantPiiExport(false);
     }
@@ -226,6 +227,24 @@ export function TeamSection() {
                     <p className="text-xs text-text-secondary">
                       عضويات نشطة: {userMems.length}
                     </p>
+                    {userMems.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {userMems.map((m) => {
+                          const campName = campaigns.find((c) => c.id === m.campaign_id)?.name ?? 'حملة';
+                          return (
+                            <React.Fragment key={m.id}>
+                              <StatusBadge label={`${campName}: ${ROLE_LABELS_AR[m.role]}`} tone="neutral" />
+                              {m.grant_treasury_custodian && (
+                                <StatusBadge label="مسؤول الخزينة" tone="success" />
+                              )}
+                              {m.grant_reimburse_payer && (
+                                <StatusBadge label="سداد رد المستحقات" tone="info" />
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                   <Button
                     variant={p.status === 'active' ? 'ghost' : 'secondary'}
@@ -246,10 +265,20 @@ export function TeamSection() {
           <div className="space-y-0.5">
             <h2 className="text-lg font-bold text-text-primary">إسناد الدور والصلاحيات الصريحة</h2>
             <p className="text-xs text-text-secondary">
-              الصلاحية الافتراضية لأي إذن حساس هي الرفض. رفع صور البطاقة القومية منفصل تماماً عن
-              حق العرض (FR-005).
+              الصلاحية الافتراضية لأي إذن حساس هي الرفض. صلاحية مسؤول الخزينة منفصلة تماماً عن دور المدير
+              ويمكن إسنادها لأي عضو نشط أو جمعها مع دور المدير.
             </p>
           </div>
+
+          {selectedCampaignId &&
+            !memberships.some(
+              (m) => m.campaign_id === selectedCampaignId && m.is_active && m.grant_treasury_custodian
+            ) && (
+              <FeedbackBanner
+                tone="warning"
+                message="تنبيه: لا يوجد حالياً مسؤول خزينة نشط لهذه الحملة. عمليات الخزينة المركزية (التحويل الصادر، تأكيد الاستلام، الصرف، رد المستحقات من الخزينة) ستبقى موقوفة لحين تعيين مسؤول الخزينة صراحةً."
+              />
+            )}
 
           <form onSubmit={handleAssignMembership} className="space-y-3.5" noValidate>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -317,13 +346,12 @@ export function TeamSection() {
               <label className="flex items-start gap-2.5 text-sm">
                 <input
                   type="checkbox"
-                  disabled={role === 'member'}
                   checked={grantTreasury}
                   onChange={(e) => setGrantTreasury(e.target.checked)}
                   className="mt-1 h-4 w-4 accent-brand-primary"
                 />
-                <span className={role === 'member' ? 'text-text-secondary/60' : ''}>
-                  أمين خزينة مركزي (تحويل من الخزينة — PM #17)
+                <span>
+                  مسؤول الخزينة المركزية (مستقلة عن دور المدير — تُجيز الصرف والتحويل وتأكيد استلام الخزينة ورد المستحقات منها)
                 </span>
               </label>
 
@@ -334,7 +362,7 @@ export function TeamSection() {
                   onChange={(e) => setGrantReimburse(e.target.checked)}
                   className="mt-1 h-4 w-4 accent-brand-primary"
                 />
-                <span>سداد تعويضات المشتريات الشخصية (PM #12)</span>
+                <span>سداد رد المستحقات من العهدة</span>
               </label>
 
               <label className="flex items-start gap-2.5 text-sm">

@@ -161,8 +161,11 @@ export function ExpenseReview({
                 </div>
 
                 <p className="text-xs text-text-secondary">
-                  تمويل الحملة: <strong className="tabular-nums">{formatEgp(exp.campaign_funded_egp)}</strong> · تمويل
-                  شخصي: <strong className="tabular-nums">{formatEgp(exp.personal_funded_egp)}</strong>
+                  أموال الحملة: <strong className="tabular-nums">{formatEgp(exp.campaign_funded_egp)}</strong> · المال
+                  الشخصي: <strong className="tabular-nums">{formatEgp(exp.personal_funded_egp)}</strong>
+                  {Number(exp.personal_funded_egp) > 0
+                    ? ` · العضو صاحب المستحقات: ${memberName(exp.purchaser_user_id)}`
+                    : ''}
                   {exp.supplier_name ? ` · المورد: ${exp.supplier_name}` : ''}
                 </p>
 
@@ -322,7 +325,7 @@ export function ExpenseReview({
           targetId={reverseTarget.id}
           summary={`${reverseTarget.description} (${formatEgp(reverseTarget.total_egp)})`}
           onClose={() => setReverseTarget(null)}
-          onSuccess={() => onChanged('تم عكس المصروف بنجاح بقيد تعويضي موثق.')}
+          onSuccess={() => onChanged('تم عكس المصروف بنجاح بقيد عكسي موثق.')}
         />
       )}
     </div>

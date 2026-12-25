@@ -10,7 +10,6 @@ import { donationSchema } from '../../lib/validation';
 import {
   IN_KIND_UNITS_AR,
   type CampaignDirectoryMember,
-  type CustodianKind,
   type DonationKind,
   type DonationRecord,
 } from '../../types/domain';
@@ -33,8 +32,6 @@ export function DonationsPage() {
   const [kind, setKind] = useState<DonationKind>('cash');
   const [donationDate, setDonationDate] = useState(todayInCairoIso());
   const [collectorId, setCollectorId] = useState('');
-  const [custodianKind, setCustodianKind] = useState<CustodianKind>('member');
-  const [custodianUserId, setCustodianUserId] = useState('');
 
   // Editable numeric fields ALWAYS start empty (never "0" — UX-01 / P03)
   const [amountRaw, setAmountRaw] = useState('');
@@ -103,10 +100,9 @@ export function DonationsPage() {
 
   useEffect(() => {
     if (profile?.id) {
-      setCollectorId((prev) => prev || profile.id);
-      setCustodianUserId((prev) => prev || profile.id);
+      setCollectorId((prev) => (isCampaignAdmin && prev ? prev : profile.id));
     }
-  }, [profile?.id]);
+  }, [profile?.id, isCampaignAdmin]);
 
   const memberName = (id: string | null) =>
     directory.find((m) => m.user_id === id)?.full_name ?? 'عضو';
@@ -117,13 +113,13 @@ export function DonationsPage() {
     setFeedback(null);
     setErrors({});
 
+    const effectiveCollectorId = isCampaignAdmin ? collectorId : profile?.id ?? collectorId;
+
     const parsed = donationSchema.safeParse({
       campaign_id: selectedCampaignId,
       donation_kind: kind,
       donation_date: donationDate,
-      collector_user_id: collectorId,
-      custodian_kind: custodianKind,
-      custodian_user_id: custodianKind === 'member' ? custodianUserId : undefined,
+      collector_user_id: effectiveCollectorId,
       amount_raw: kind === 'cash' ? amountRaw : undefined,
       item_name: kind === 'in_kind' ? itemName : undefined,
       quantity_raw: kind === 'in_kind' ? quantityRaw : undefined,
@@ -158,8 +154,9 @@ export function DonationsPage() {
       p_donation_kind: kind,
       p_donation_date: parsed.data.donation_date,
       p_collector_user_id: parsed.data.collector_user_id,
-      p_custodian_kind: parsed.data.custodian_kind,
-      p_custodian_user_id: parsed.data.custodian_kind === 'member' ? parsed.data.custodian_user_id : null,
+      // Part I §3: collector is always the initial member custodian; funds move to treasury via internal transfers only
+      p_custodian_kind: 'member',
+      p_custodian_user_id: parsed.data.collector_user_id,
       p_idempotency_key: idempotencyKey,
       p_amount_egp: cashRounded !== null ? Number(cashRounded) : null,
       p_item_name: kind === 'in_kind' ? parsed.data.item_name ?? null : null,
@@ -192,12 +189,13 @@ export function DonationsPage() {
     setSourceRef('');
     setNotes('');
     setIsAnonymous(false);
+    if (profile?.id) setCollectorId(profile.id);
     setIdempotencyKey(createIdempotencyKey('don'));
     setFeedback({
       tone: 'success',
       message:
         kind === 'cash'
-          ? 'تم تسجيل التبرع النقدي وتحديث رصيد العهدة فوراً.'
+          ? 'تم تسجيل التبرع النقدي في عهدة المحصل وتحديث الرصيد فوراً.'
           : 'تم تسجيل التبرع العيني بشكل منفصل تماماً عن الرصيد النقدي.',
     });
     await loadData();
@@ -312,40 +310,13 @@ export function DonationsPage() {
                 onChange={(e) => setDonationDate(e.target.value)}
                 error={errors.donation_date}
               />
-              <Select
-                id="don-collector"
-                label="المحصل (من استلم التبرع)"
-                value={collectorId}
-                onChange={(e) => setCollectorId(e.target.value)}
-                error={errors.collector_user_id}
-                options={
-                  directory.length > 0
-                    ? directory.map((m) => ({ value: m.user_id, label: m.full_name }))
-                    : profile
-                      ? [{ value: profile.id, label: profile.full_name }]
-                      : []
-                }
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select
-                id="don-cust-kind"
-                label="العهدة الفعلية المستلمة"
-                value={custodianKind}
-                onChange={(e) => setCustodianKind(e.target.value as CustodianKind)}
-                options={[
-                  { value: 'member', label: 'عهدة عضو' },
-                  { value: 'treasury', label: 'الخزينة المركزية' },
-                ]}
-              />
-              {custodianKind === 'member' && (
+              {isCampaignAdmin ? (
                 <Select
-                  id="don-cust-user"
-                  label="العضو صاحب العهدة"
-                  value={custodianUserId}
-                  onChange={(e) => setCustodianUserId(e.target.value)}
-                  error={errors.custodian_user_id}
+                  id="don-collector"
+                  label="المحصل (من استلم التبرع)"
+                  value={collectorId}
+                  onChange={(e) => setCollectorId(e.target.value)}
+                  error={errors.collector_user_id}
                   options={
                     directory.length > 0
                       ? directory.map((m) => ({ value: m.user_id, label: m.full_name }))
@@ -354,8 +325,23 @@ export function DonationsPage() {
                         : []
                   }
                 />
+              ) : (
+                <div className="space-y-1.5">
+                  <span className="block text-sm font-semibold text-text-primary">
+                    المحصل (من استلم التبرع)
+                  </span>
+                  <div className="flex min-h-[44px] items-center rounded-xl border border-border-subtle bg-surface-bg px-3 text-sm font-medium text-text-primary">
+                    {profile?.full_name ?? 'عضو'}
+                  </div>
+                </div>
               )}
             </div>
+
+            <p className="text-xs text-text-secondary rounded-xl bg-surface-bg/70 px-3 py-2 border border-border-subtle">
+              {kind === 'cash'
+                ? 'يُسجَّل التبرع النقدي تلقائياً في عهدة المحصل. لنقل المبلغ إلى الخزينة المركزية أو لعضو آخر استخدم «تسليم أموال» في صفحة عهدتي والتحويلات.'
+                : 'التبرع العيني يُسجَّل بشكل منفصل عن النقدية ولا يزيد أرصدة العهد أو الخزينة.'}
+            </p>
 
             <CollapsibleSection title="تفاصيل اختيارية (المتبرع / الغرض / ملاحظات)">
               <label className="flex items-center gap-2.5 text-sm cursor-pointer">

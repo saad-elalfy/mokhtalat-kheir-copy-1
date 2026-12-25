@@ -34,11 +34,11 @@ export function Reimbursements({
   const { profile } = useAuth();
   const { selectedCampaignId, isCampaignAdmin, selectedMembership } = useCampaigns();
 
-  const canSettle =
-    isCampaignAdmin ||
-    Boolean(selectedMembership?.grant_reimburse_payer) ||
-    Boolean(selectedMembership?.grant_treasury_custodian);
-  const canPayTreasury = isCampaignAdmin || Boolean(selectedMembership?.grant_treasury_custodian);
+  // Part III §04: Admin permissions ALONE do NOT authorize settling reimbursements from treasury!
+  const canPayTreasury = Boolean(selectedMembership?.grant_treasury_custodian);
+  const canPayMember = isCampaignAdmin || Boolean(selectedMembership?.grant_reimburse_payer);
+  const canSettle = canPayTreasury || canPayMember;
+  const hasActiveTreasuryCustodian = directory.some((m) => m.grant_treasury_custodian);
 
   const [payerKind, setPayerKind] = useState<CustodianKind>(canPayTreasury ? 'treasury' : 'member');
   const [payerUserId, setPayerUserId] = useState(profile?.id ?? '');
@@ -50,6 +50,20 @@ export function Reimbursements({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reverseTarget, setReverseTarget] = useState<ReimbursementSettlementRecord | null>(null);
+
+  React.useEffect(() => {
+    if (payerKind === 'treasury' && !canPayTreasury) {
+      setPayerKind('member');
+    } else if (payerKind === 'member' && !canPayMember && canPayTreasury) {
+      setPayerKind('treasury');
+    }
+  }, [payerKind, canPayTreasury, canPayMember]);
+
+  React.useEffect(() => {
+    if (profile?.id && (!isCampaignAdmin || !payerUserId)) {
+      setPayerUserId(profile.id);
+    }
+  }, [profile?.id, isCampaignAdmin, payerUserId]);
 
   const activeObligations = useMemo(
     () =>
@@ -131,31 +145,38 @@ export function Reimbursements({
     setSubmitting(false);
 
     if (rpcError) {
-      setError(rpcError.message || 'تعذر تنفيذ دفعة التعويض.');
+      setError(rpcError.message || 'تعذر تنفيذ دفعة رد المستحقات.');
       return;
     }
 
     setAllocMap({});
     setNotes('');
     setIdempotencyKey(createIdempotencyKey('reimb'));
-    onChanged('تم سداد التعويض وتخصيصه للمصروفات المحددة دون إنشاء مصروف مكرر.');
+    onChanged('تم رد المستحقات وتخصيصها للمصروفات المحددة دون إنشاء مصروف مكرر.');
   };
 
   return (
     <div className="space-y-5">
       {error && <FeedbackBanner tone="error" message={error} onDismiss={() => setError(null)} />}
 
+      {!hasActiveTreasuryCustodian && isCampaignAdmin && (
+        <FeedbackBanner
+          tone="info"
+          message="لا يوجد مسؤول خزينة مخوّل لهذه الحملة حالياً. لرد المستحقات من الخزينة المركزية يجب تعيين مسؤول خزينة من قسم الإدارة."
+        />
+      )}
+
       {activeObligations.length === 0 ? (
         <EmptyState
-          title="لا توجد تعويضات شخصية مستحقة حالياً"
-          description="تظهر هنا المبالغ المستحقة للأعضاء عند تسجيل مصروف مموّل شخصياً أو بتقسيم مشترك."
+          title="لا توجد مستحقات شخصية مفتوحة حالياً"
+          description="تظهر هنا المبالغ المستحقة للأعضاء عند تسجيل مصروف مموّل من المال الشخصي أو دفع مختلط."
         />
       ) : (
         <form onSubmit={handleSettle} className="space-y-4">
           {memberIdsWithOpen.length > 1 && (
             <Select
               id="reimb-recipient"
-              label="العضو المستحق للتعويض"
+              label="العضو صاحب المستحقات"
               value={effectiveRecipientId}
               onChange={(e) => {
                 setSelectedMemberId(e.target.value);
@@ -195,7 +216,7 @@ export function Reimbursements({
                       <div className="flex-1 min-w-[160px]">
                         <NumericInput
                           id={`alloc-${ob.obligation_id}`}
-                          label="مبلغ السداد من هذا المصروف"
+                          label="المبلغ المستحق للعضو (المراد سداده)"
                           suffix="ج.م"
                           value={allocMap[ob.obligation_id] ?? ''}
                           onValueChange={(v) =>
@@ -220,7 +241,7 @@ export function Reimbursements({
                   )}
                   {!isReviewed && (
                     <p className="text-[11px] text-status-warning">
-                      لا يمكن سداد التعويض قبل اعتماد مراجعة المصروف (OQ-16).
+                      لا يمكن رد المستحقات قبل اعتماد مراجعة المصروف.
                     </p>
                   )}
                 </div>
@@ -238,7 +259,7 @@ export function Reimbursements({
                   onChange={(e) => setPayerKind(e.target.value as CustodianKind)}
                   options={[
                     ...(canPayTreasury ? [{ value: 'treasury', label: 'الخزينة المركزية' }] : []),
-                    { value: 'member', label: 'عهدة عضو' },
+                    ...(canPayMember ? [{ value: 'member', label: 'عهدة عضو' }] : []),
                   ]}
                 />
                 {payerKind === 'member' && (
@@ -284,7 +305,7 @@ export function Reimbursements({
                 <span className="tabular-nums text-brand-primary">{formatEgp(totalSelected)}</span>
               </div>
               <Button type="submit" loading={submitting} fullWidth>
-                تنفيذ سداد التعويض
+                تنفيذ رد المستحقات
               </Button>
             </div>
           )}
@@ -293,7 +314,7 @@ export function Reimbursements({
 
       {settlements.length > 0 && (
         <div className="border-t border-border-subtle pt-4 space-y-2.5">
-          <h3 className="text-sm font-bold text-text-primary">سجل دفعات التعويض</h3>
+          <h3 className="text-sm font-bold text-text-primary">سجل دفعات رد المستحقات</h3>
           {settlements.map((s) => {
             const isReversed = reversedSettlementIds.has(s.id);
             return (
@@ -337,9 +358,9 @@ export function Reimbursements({
           open
           targetType="reimbursement_settlement"
           targetId={reverseTarget.id}
-          summary={`دفعة تعويض ${formatEgp(reverseTarget.total_paid_egp)}`}
+          summary={`دفعة رد مستحقات ${formatEgp(reverseTarget.total_paid_egp)}`}
           onClose={() => setReverseTarget(null)}
-          onSuccess={() => onChanged('تم عكس دفعة التعويض بنجاح وإعادة المبلغ للمستحق والعهدة.')}
+          onSuccess={() => onChanged('تم عكس دفعة رد المستحقات بنجاح وإعادة المبلغ للمستحق والعهدة.')}
         />
       )}
     </div>

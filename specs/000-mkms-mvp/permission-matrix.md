@@ -1,9 +1,9 @@
 # Functional Permission Matrix — Mokhtalat Kheir (`MKMS`)
 
 > **Document Path:** `specs/000-mkms-mvp/permission-matrix.md`  
-> **Status:** **Approved Baseline (`OQ-22` + Final `OQ-33` Decisions — `2026-12-24`)**  
+> **Status:** **Approved Baseline (`OQ-22` + `OQ-33` + `DEC-052` Admin/Treasurer Separation — `2026-12-25`)**  
 > **Scope Rule (`P10`):** No role receives unrestricted cross-campaign access. Every campaign-scoped action requires explicit membership in that campaign. **All unapproved actions default to Deny.**  
-> **Tightening Conflict Noted (`OQ-22` vs. `OQ-33`):** `OQ-33` restricts **financial transaction reversals** to `A: Yes, S: No, M: No` (narrower than `OQ-22` provisional `Financial corrections: S Explicit`) and restricts **cross-campaign aid history** to `S: Explicit permission` (narrower than default `S: Yes`). Resolved strictly toward **least privilege**.
+> **Tightening Conflict Noted (`OQ-22` vs. `OQ-33` / `DEC-052`):** `OQ-33` restricts **financial transaction reversals** to `A: Yes, S: No, M: No` and restricts **cross-campaign aid history** to `S: Explicit permission`. **`DEC-052`** further separates **Central Treasury** custody (`treasury_custodian`) from the `Administrator` role — Admin alone does NOT authorize treasury spending, outgoing treasury transfers, treasury receipt confirmation, or settling reimbursements from treasury. Resolved strictly toward **least privilege**.
 
 **Legend:**
 - `✅` Permitted (within assigned campaign(s))
@@ -28,14 +28,14 @@
 | 9 | **`MOD-03`** | Reverse / correct confirmed donation | `✅` | `❌` | `❌` | **`OQ-33`**: Reverse financial transactions = `A: Yes, S: No, M: No` |
 | 10 | **`MOD-04`** | Record campaign-funded or personal-fund expense | `✅` | `✅` | `✅` | `OQ-22`, `OQ-24`. *Expense receipt viewing (`OQ-33`/`OQ-36`): `A/S` authorized, `M` own transactions only.* |
 | 11 | **`MOD-04`** | Review expense (`Pending Review`/`Reviewed`/`Disputed`/`Resolved`) | `✅` | `✅` | `❌` | `OQ-17`, **`OQ-29`**: No self-review; **Admin resolves disputes** |
-| 12 | **`MOD-04`** | Settle personal-purchase reimbursement | `✅` | `⚠️ Explicit` | `⚠️ Explicit` | `OQ-16`, `OQ-28`: Treasury or explicitly authorized custodian, after review; **Admin-only reversal** |
+| 12 | **`MOD-04`** | Settle personal-purchase reimbursement (`رد المستحقات`) | `⚠️ Explicit` (treasury) / `✅` (own) | `⚠️ Explicit` | `⚠️ Explicit` | `OQ-16`, `OQ-28`, **`DEC-052`**: Treasury payout requires explicit `treasury_custodian` grant (Admin alone denied); member custody requires `reimburse_payer` or Admin; **Admin-only reversal** |
 | 13 | **`MOD-04`** | Reverse / correct recorded expense | `✅` | `❌` | `❌` | **`OQ-33`**: Reverse financial transactions = `A: Yes, S: No, M: No` |
 | 14 | **`MOD-05`** | View own custody & own pending transfers | `✅` | `✅` | `✅ (Own)` | **`OQ-33`**: View own custody = `Yes/Yes/Yes` |
-| 15 | **`MOD-05`** | View other members' custody & campaign treasury | `✅` | `✅` | `❌` | **`OQ-33`**: View other members' custody = `Yes/Yes/No` |
-| 16 | **`MOD-05`** | Initiate internal transfer from own custody | `✅` | `✅ (Own)` | `✅ (Own)` | `OQ-15`, `OQ-22` |
-| 17 | **`MOD-05`** | Initiate internal transfer from Central Treasury | `✅` | `⚠️ Explicit` | `❌` | Authorized treasury custodian only |
-| 18 | **`MOD-05`** | Confirm incoming transfer | `✅ (Own)` | `✅ (Own)` | `✅ (Own)` | Strictly recipient or authorized recipient-account custodian |
-| 19 | **`MOD-05`** | Cancel / reject pending transfer | `✅ (Own)` | `✅ (Own)` | `✅ (Own)` | `OQ-15`, **`OQ-27`**: Disputed stays reserved until **Admin resolves** |
+| 15 | **`MOD-05`** | View other members' custody & campaign treasury | `✅` | `✅` | `⚠️ Treasury` | **`OQ-33` / `DEC-052`**: `A/S` view all; pure `Member + treasury_custodian` sees Central Treasury + **own** member row only |
+| 16 | **`MOD-05`** | Initiate internal transfer from own custody | `✅` | `✅ (Own)` | `✅ (Own)` | `OQ-15`, `OQ-22` (`Admin` may initiate on behalf of a member) |
+| 17 | **`MOD-05`** | Initiate internal transfer / spend from Central Treasury | `⚠️ Explicit` | `⚠️ Explicit` | `⚠️ Explicit` | **`DEC-052`**: Strictly requires explicit `treasury_custodian` grant (supports `Member + Treasurer` & `Admin + Treasurer`) |
+| 18 | **`MOD-05`** | Confirm incoming transfer | `✅ (Own)` / `⚠️ Treasury` | `✅ (Own)` / `⚠️ Treasury` | `✅ (Own)` / `⚠️ Treasury` | **`DEC-052`**: Strictly recipient member OR explicit `treasury_custodian` for treasury; Admin cannot confirm another member's receipt |
+| 19 | **`MOD-05`** | Cancel / reject pending transfer | `✅ (Own)` | `✅ (Own)` | `✅ (Own)` | `OQ-15`, **`OQ-27`**, **`DEC-052`**: Treasury side requires `treasury_custodian`; disputed stays reserved until **Admin resolves** |
 | 20 | **`MOD-06`** | Register permanent beneficiary profile | `✅` | `✅` | `✅` | `OQ-22`; ID images optional |
 | 21 | **`MOD-06`** | View beneficiary list (masked national ID) | `✅` | `✅` | `✅` | Masked IDs; no images in list |
 | 22 | **`MOD-06`** | View beneficiary cross-campaign aid history | `✅` | `⚠️ Explicit` | `❌` | **`OQ-33`**: `A: Yes, S: Explicit permission, M: No` |
@@ -72,3 +72,5 @@
 3. **Admin-Only Financial Reversals & Campaign Reopening (`OQ-30`, `OQ-33`):** Neither Supervisors nor Team Members may reverse financial transactions or reopen closed campaigns.
 4. **No ID Images in Standard Exports (`P06`, `OQ-33`):** Excluded from all standard reports, printable views, Excel exports, and audit logs.
 5. **Default Deny:** Any unapproved privilege remains denied.
+6. **Admin ≠ Treasurer (`DEC-052`):** Central Treasury spending, outgoing transfers, incoming confirmation, and reimbursement payout from treasury require the explicit `treasury_custodian` grant (assignable to any active role including `Team Member`, no non-system-admin self-escalation).
+

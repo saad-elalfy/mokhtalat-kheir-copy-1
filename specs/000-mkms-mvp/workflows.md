@@ -1,8 +1,8 @@
 # End-to-End Business Workflows — Mokhtalat Kheir (`MKMS`)
 
 > **Document Path:** `specs/000-mkms-mvp/workflows.md`  
-> **Scope:** Required End-to-End Scenarios **A–K** (Updated with Phase 02 `/speckit.clarify` decisions `OQ-15`–`OQ-26`)  
-> **Last Updated:** `2026-12-24`  
+> **Scope:** Required End-to-End Scenarios **A–K** (Updated with `OQ-15`–`OQ-26` and `DEC-052` Financial Workflows Refactoring)  
+> **Last Updated:** `2026-12-25`  
 > **Notation:** Functional states & actors only (no API/DB implementation details). Unapproved transitions are explicitly flagged rather than invented.
 
 ---
@@ -12,12 +12,12 @@
 - **Preconditions:** Active campaign; authenticated user assigned to campaign.
 - **Main Flow:**
   1. User opens quick "Record Donation" action on mobile.
-  2. Selects `Cash` donation, enters `EGP` amount (2 decimal places — `OQ-26`, empty input, accepts Arabic-Indic or Western digits), date, **collector**, **actual custodian** (Central Treasury or Member), optional donor info (or `Anonymous`), and optional notes.
-  3. System records **recorder** automatically as the signed-in user.
+  2. Selects `Cash` donation, enters `EGP` amount (2 decimal places — `OQ-26`, empty input, accepts Arabic-Indic or Western digits), date, **collector** (defaults to authenticated user; selecting another collector requires campaign Admin), optional donor info (or `Anonymous`), and optional notes.
+  3. System records **recorder** automatically as the signed-in user and enforces **`custodian = collector` (`member` custody)** on every new donation (`DEC-052`). Direct-to-treasury or mismatched-custodian donations are rejected server-side; moving cash to Central Treasury uses an internal transfer (`Scenario B`).
   4. Duplicate-submission guard blocks repeated taps/retries.
-  5. Donation saves; derived **campaign cash** and **actual custodian balance** increase immediately; audit log records entry.
-- **Alternative Flow — In-Kind Donation (`OQ-25`):**
-  - Records item description, quantity, unit of measure, physical custodian, and optional **estimated value** (strictly separated from cash balances & cash donations). May optionally be linked to a bag preparation batch while preventing duplicate consumption (`OQ-35`).
+  5. Donation saves; derived **campaign cash** and **collector's member custody balance** increase immediately; audit log records entry (`collector_user_id`, `recorded_by`, `custodian_*`).
+- **Alternative Flow — In-Kind Donation (`OQ-25`, `DEC-052`):**
+  - Records item description, quantity, unit of measure, initial custodian set to collector, and optional **estimated value** (strictly separated from cash balances & cash donations). May optionally be linked to a bag preparation batch while preventing duplicate consumption (`OQ-35`).
 - **Invariants Enforced:** `BR-001`, `BR-002`, `BR-003`, `BR-012`, `BR-013`, `BR-029`, `BR-030`.
 
 ---
@@ -26,10 +26,10 @@
 - **Primary Actors:** Sender Custodian → Recipient / Authorized Treasury Custodian · **Modules:** `MOD-05`, `MOD-09`
 - **Preconditions:** Active campaign; sender holds sufficient **available** (non-reserved) custody.
 - **Main Flow:**
-  1. Sender initiates transfer (recipient, `EGP` amount with 2 decimals, date, optional notes). Blocked if `amount > sender available balance`.
-  2. Transfer enters **`Pending Confirmation`** (no automatic expiry).
+  1. Sender initiates transfer (recipient, `EGP` amount with 2 decimals, date, optional notes). Central Treasury outgoing transfers strictly require explicit `treasury_custodian` grant (`DEC-052`). Blocked if `amount > sender available balance` or identical source/target.
+  2. Transfer enters **`Pending Confirmation`** (`بانتظار تأكيد الاستلام`, no automatic expiry).
   3. Amount is **reserved** against sender's available balance immediately; recipient **cannot** spend it until confirmation; campaign total cash (`Available + Reserved/Pending`) stays unchanged (`BR-005`, `BR-006`).
-  4. Recipient (or authorized recipient-account custodian) confirms receipt → atomically transitions to **`Confirmed`** (confirmer identity + timestamp recorded); recipient available balance increases once.
+  4. Recipient member (or explicit `treasury_custodian` for Central Treasury — never Admin alone) confirms receipt → atomically transitions to **`Confirmed`** (`تم الاستلام`; confirmer identity + timestamp recorded); recipient available balance increases once.
 - **Exception / Alternative Flows (`OQ-15`):**
   - *Duplicate Confirmation:* Rejected atomically (`BR-007`).
   - *Sender Cancellation:* Allowed **only while pending** and **only if funds have not been physically handed over** → transitions to **`Cancelled`** and releases reserved funds back to sender.
@@ -51,15 +51,15 @@
 
 ---
 
-## Scenario D — Personal-Fund & Mixed-Payment Purchase + Non-Duplicating Reimbursement (`OQ-16`, `OQ-24`, `OQ-26`)
-- **Primary Actors:** Paying Member → Reviewing Supervisor/Admin → Authorized Settling Custodian · **Modules:** `MOD-04`, `MOD-05`, `MOD-09`
-- **Path D1 — Full Personal Purchase:** Member pays full amount from `Personal Funds` → **one** expense recorded, cash unchanged, equal **Reimbursement Obligation** (`Outstanding`) created.
-- **Path D2 — Explicit Mixed-Payment Split (`OQ-24`):**
-  - Example: `EGP 1,500.00` purchase with `EGP 1,000.00` available custody. Attempting `1,500.00` campaign-funded is **blocked**. User explicitly confirms **`EGP 1,000.00` campaign-funded + `EGP 500.00` personal-funded** (never auto-created!). System validates `Campaign + Personal == Total` and `Campaign ≤ Available Custody`, records **one** `EGP 1,500.00` expense, deducts `EGP 1,000.00` from custody, and creates an `EGP 500.00` reimbursement obligation.
-- **Settlement Flow (`OQ-16`, `OQ-28`):**
+## Scenario D — Personal-Fund & Mixed-Payment Purchase (`دفع مختلط`) + Non-Duplicating Reimbursement (`رد المستحقات`) (`OQ-16`, `OQ-24`, `OQ-26`, `DEC-052`)
+- **Primary Actors:** Paying Member (`العضو صاحب المستحقات`) → Reviewing Supervisor/Admin → Authorized Settling Custodian · **Modules:** `MOD-04`, `MOD-05`, `MOD-09`
+- **Path D1 — Full Personal Purchase (`مالي الخاص`):** Member pays full amount from `Personal Funds` (custody fields hidden and cleared server-side) → **one** expense recorded, cash unchanged, equal reimbursement obligation (`رد المستحقات`) created.
+- **Path D2 — Explicit Mixed-Payment (`دفع مختلط` — `OQ-24`, `DEC-052`):**
+  - Example: `EGP 1,500.00` purchase with `EGP 1,000.00` available custody. Attempting `1,500.00` campaign-funded is **blocked**. User explicitly confirms **`EGP 1,000.00` campaign-funded + `EGP 500.00` personal-funded** (both portions strictly **`> 0`**; never auto-created!). System validates `Campaign + Personal == Total` and `Campaign ≤ Available Custody`, records **one** `EGP 1,500.00` expense, deducts `EGP 1,000.00` from custody, and creates an `EGP 500.00` obligation (`رد المستحقات`).
+- **Settlement Flow (`OQ-16`, `OQ-28`, `DEC-052`):**
   1. Settlement is allowed **only after expense review** (`Reviewed`).
-  2. Authorized custodian pays from **Central Treasury** or an **explicitly authorized custody account** with sufficient available funds.
-  3. Supports **partial**, **full**, and **multi-expense single-payment** settlements, allocating each payment to its specific expense(s) and tracking original, settled, and outstanding amounts per expense.
+  2. Authorized custodian pays from **Central Treasury** (strictly requires explicit `treasury_custodian` grant — Admin alone denied) or an **explicitly authorized member custody account** with sufficient available funds.
+  3. Supports **partial**, **full**, and **multi-expense single-payment** settlements, allocating each payment to its specific expense(s) and tracking original, settled, and outstanding amounts (`المبلغ المستحق للعضو`) per expense.
   4. Blocks **overpayment** and **duplicate settlement**; Administrator alone corrects errors via documented reversal (no deletion). Campaign cash decreases and obligation decreases; total expenses **never** increase a second time (`BR-010`).
 
 ---

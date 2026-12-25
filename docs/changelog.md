@@ -6,13 +6,52 @@ The format follows Semantic Versioning (`MAJOR.MINOR.PATCH`) as defined in Const
 
 ---
 
-## [1.2.0] — 2026-12-24 *(Increment 03 `T017`–`T021` Implemented Locally; Live Supabase Token Not Exposed to Build Runtime)*
+## [1.5.0] — 2026-12-25 *(Increment 05 — Dashboard, Reports & Excel Import/Export `T028`–`T033` Live)*
 
-### Implemented Locally (Phase 07 — Increment 03 `T017`–`T021` — 2026-12-24)
-- **Beneficiaries & Private ID Schema + RPCs:** Added `supabase/migrations/20261224000500_inc3_beneficiaries_schema.sql` (permanent `beneficiaries` with partial unique index on `national_id_normalized`, non-unique shared phones, `campaign_beneficiaries`, `beneficiary_id_documents` metadata only, append-only `sensitive_access_log` & `beneficiary_merge_history`, `OQ-06` deletion lock triggers, insert-only private `beneficiary-ids` bucket with zero client `SELECT`/`DELETE` policies) and `supabase/migrations/20261224000600_inc3_beneficiaries_rpcs.sql` (10 authenticated-only RPCs with masked IDs, duplicate pre-checks, scoped cross-campaign history, upload≠view enforcement, campaign-scope ID view authorization, Admin merge blocking conflicting national IDs, and System Admin access logs).
-- **Short-Lived Signed URL Edge Function (`F-01` / `DEC-050`):** Added `supabase/functions/sign-beneficiary-id/index.ts` issuing 60s signed URLs only after verifying caller JWT, campaign scope, and `grant_id_view` via `authorize_beneficiary_id_view_info` (writing allowed/denied entries to `sensitive_access_log`).
-- **Arabic RTL UI (`UX-01`):** Added `src/lib/beneficiary.ts`, `src/features/beneficiaries/{idDocumentStorage.ts,IdDocuments.tsx,BeneficiariesPage.tsx}`, `src/features/admin/BeneficiaryMerge.tsx`, wired `/beneficiaries` route in `AppShell`/`App`/`HomeInc1`, and added `دمج المستحقين` tab in `AdminPage`. Delete button stays disabled pending `OQ-06`.
-- **Blocker for Live Migration Execution:** `SUPABASE_ACCESS_TOKEN` was not present in the build container environment (`printenv` / `.env*`), so pending migrations (`000200` verification, `000300`, `000400`, `000500`, `000600`), Edge Function deployment, and live multi-user RLS/storage tests remain unexecuted.
+### Applied & Verified Live (`mokhtalat-kheir-dev` / `yjkblpuwjnyeahniypmi`)
+- **Forward-Only Migration Applied (`20261225000200_inc5_reports_imports.sql`):** Added `import_batches` and `import_staged_rows` (RLS enabled, direct writes revoked, repeat confirmed file-hash guard `idx_import_batches_confirmed_hash_unique`), plus trusted RPCs: `can_export_pii`, `get_campaign_dashboard_stats`, `get_campaign_reports_data`, `get_beneficiaries_pii_export`, `stage_import_batch`, `commit_import_batch`, `cancel_import_batch`, `list_import_batches`, and `get_import_batch_rows`.
+- **Live Security & Smoke Checks Passed:** 31/31 public tables with RLS enabled, `anon_exec_count: 0`, existing rows preserved (`profiles: 1`, `campaigns: 1`, `audit_count: 3`). Rollback-only smoke test (`SMOKE_INC5_OK`) passed Admin/Treasurer/Member dashboard scoping, `DEC-052` collector-as-initial-custody on imported donations, summary exclusion, same-file repeat retention, opening-balance overlap warning, repeat-file block (`23505`), blank delivery status = `غير محدد`, and Member denials on Reports & PII export.
+- **Excel Library Provenance (`T030`):** Installed `read-excel-file@9.3.32` (MIT, updated `2026-12-22`, Web Worker browser parsing) and `write-excel-file@4.1.23` (MIT, updated `2026-12-22`, native RTL `.xlsx` export). Avoided legacy `xlsx@0.18.5`. Every untrusted text cell neutralized against formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
+- **Arabic RTL UI Delivered:** Upgraded `HomeInc1` to role-based Dashboard (separate `عهدتي الشخصية` and `الخزينة المركزية` cards), enabled `التقارير` (`ReportsPage` with 11 authoritative reports, filters, print layout, RTL `.xlsx` export, and permission-gated PII export without ID images), and added Admin-only `استيراد Excel` tab (`ExcelImport`) with 4 downloadable templates, mapping, preview, duplicate/overlap review, reconciliation, atomic commit, and history.
+- **Remaining External Items (NOT claimed passed):** Multi-user live browser/RLS QA and real-device mobile RTL QA remain pending.
+
+---
+
+## [1.4.0] — 2026-12-25 *(Financial Workflows Refactoring — Parts I, II & III Live)*
+
+### Applied & Verified Live (`mokhtalat-kheir-dev` / `yjkblpuwjnyeahniypmi`)
+- **Forward-Only Migration Applied (`20261225000100_financial_workflows_refactor.sql`):** Enforced collector-as-initial-custodian on new donations (`enforce_donation_initial_custodian` trigger with `public`/`anon`/`authenticated` execute revoked), strict mixed-payment & stale-custody clearing in `record_expense`, and strict **Admin / Treasurer separation** across `can_access_custodian`, `has_active_treasury_custodian`, `upsert_campaign_membership`, `get_campaign_custody_balances`, `get_reimbursement_obligations_summary`, `record_donation`, `record_expense`, `settle_reimbursement`, `initiate_internal_transfer`, `respond_internal_transfer`, and `reverse_financial_entry`.
+- **Live Security & Smoke Checks Passed:** `anon_exec_count: 0`, `tables_without_rls: 0`, existing live rows preserved (`memberships_count: 1`, `audit_count: 3`, `donations/expenses/transfers: 0`), and **`active_treasurers_count: 0`** (treasury custody was intentionally NOT auto-granted). Rollback-only transactional smoke test passed Parts I–III invariants (`part1_ok`, `part2_ok`, `part3_ok`, `pure_treasurer_ok`, `self_escalation_blocked`, `pure_treasurer_settle_ok`).
+- **UI & Spec Refactoring Completed:** Updated `DonationsPage`, `ExpenseForm`, `ExpensesPage`, `ExpenseReview`, `Reimbursements`, `CustodyPage`, `TeamSection`, `CampaignClosure`, `ReversalModal`, `HomeInc1`, `validation.ts`, `domain.ts`, unit/invariant tests (`tests/refactor/financial_workflows.test.ts`), and Spec Kit documentation (`DEC-052`). Standardized terminology (`دفع مختلط`, `رد المستحقات`, `المبلغ المستحق للعضو`, `العضو صاحب المستحقات`).
+- **Action Required / Remaining External Items (NOT claimed passed):** Explicitly assign at least one human `مسؤول الخزينة` (`grant_treasury_custodian`) before executing treasury operations. Multi-user live browser/RLS QA and real-device mobile RTL QA remain pending.
+
+---
+
+## [1.3.0] — 2026-12-25 *(Edge Function `sign-beneficiary-id` v2 Deployed & Increment 04 `T022`–`T027` Live)*
+
+### Deployed & Verified Live (`mokhtalat-kheir-dev` / `yjkblpuwjnyeahniypmi`)
+- **Edge Function `sign-beneficiary-id` v2 `ACTIVE`:** Deployed with `verify_jwt: true` and exact-origin CORS (`APP_ORIGIN` / exact `.run.app` origins — no wildcard `*`). Unauthenticated `POST` returns `401`; `OPTIONS` preflight returns `204` with exact allowed origin. `SUPABASE_ACCESS_TOKEN` stays strictly server-side.
+- **Increment 04 Migrations Applied (`HTTP 201`):** `20261224000700_inc4_bags_schema.sql` & `20261224000800_inc4_bags_rpcs.sql` + `notify pgrst, 'reload schema'`. Fixed `restored_to_available` resolution branch to handle disputed `member_custody` damage/loss consistently in both custody and conservation helpers.
+- **Live Schema Checks Passed:** 29/29 public tables have RLS enabled (`tables_without_rls: 0`), 76 routines, zero `anon` execute grants, PostgREST anon RPC returns `401` (`42501`), existing live data preserved (`user_profiles: 1`, `campaigns: 1`, `audit_log: 3`).
+- **Rollback-Only Smoke Test Passed (`delta: 0`):** Bag request + idempotency, partial approval, in-kind consumption link + over-consumption block (`23514`, `EC-019`), handover ≠ distributed, named delivery + duplicate block (`23505`) + additional delivery w/ reason, unnamed→named link reclassification (`13 named + 10 unnamed = 23`, `AC-023`), reserved pending/disputed returns/damage/loss + Admin resolution (`restored_to_available` & `confirmed_loss_damage`), and `list_bag_operations` with masked national IDs. Zero synthetic rows persisted.
+- **Increment 04 Arabic RTL UI & Navigation:** Enabled `طلبات الشنط` (`BagRequestsPage`), `التجهيز والتوزيع` (`DistributionPage`, `PrepAndHandover`, `ReturnsAndIssues`), and Admin `نزاعات الشنط` (`BagDisputes` inside `AdminPage`), plus home shortcuts and `tests/inc4/unit.test.ts`.
+- **Remaining External Items (NOT claimed passed):** Multi-user live RLS suites (`tests/inc1/rls.live.test.ts` and multi-role Inc 02/03/04 live tests requiring separate synthetic test users) and real-device mobile RTL QA remain pending.
+
+---
+
+## [1.2.1] — 2026-12-25 *(Increments 01, 02 & 03 Migrations Applied & Verified Live on `mokhtalat-kheir-dev`)*
+
+### Executed & Verified Live (`mokhtalat-kheir-dev` / `yjkblpuwjnyeahniypmi`)
+- **Secrets Diagnosis:** Confirmed Google AI Studio injects user-configured Secrets (`SUPABASE_ACCESS_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) into the app/Vite runtime process (`pid 308`), not the standalone agent shell. Zero secret values printed or saved.
+- **Confirmed Existing Increment 01:** Both `000100_inc1_foundation.sql` and `000200_inc1_rpcs.sql` were already live (`user_profiles: 1`, `campaigns: 1`, `audit_log: 3` preserved).
+- **Applied Pending Migrations Cleanly (`HTTP 201`):** `20261224000300_inc2_financial_schema.sql`, `20261224000400_inc2_financial_rpcs.sql`, `20261224000500_inc3_beneficiaries_schema.sql`, `20261224000600_inc3_beneficiaries_rpcs.sql`, plus `notify pgrst, 'reload schema'`.
+- **Live Verification Passed:** 21/21 public tables with RLS enabled; 57 routines; zero `anon` execute grants; private buckets `expense-receipts` (INSERT + scoped SELECT) & `beneficiary-ids` (INSERT only, no client SELECT/DELETE); PostgREST RPCs return `401` (not `404`/`PGRST202`), clearing the dashboard pending-migrations warning.
+- **Rollback-Only Transactional Smoke Test Passed:** Donation + idempotency key, mixed-split expense, strict self-review ban (`42501`), derived custody math, Arabic-digit normalization, duplicate ID block (`23505`), shared phone + conflicting ID merge block (`23514`), and masked search (`••••••••••4567`). All synthetic rows rolled back (`donations: 0`, `expenses: 0`, `beneficiaries: 0`).
+- **Remaining External Items (NOT claimed passed):** Deploying Edge Function `sign-beneficiary-id` returned `403 Missing edge_functions_write` on the DB-scoped token (deploy via Dashboard/CLI or add `edge_functions_write` scope); multi-user live RLS tests (`tests/inc1/rls.live.test.ts` + Inc 02/03 live multi-role suites) and mobile RTL QA remain pending.
+
+---
+
+## [1.2.0] — 2026-12-24 *(Increment 03 `T017`–`T021` Implemented Locally)*
 
 ---
 

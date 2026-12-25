@@ -33,7 +33,8 @@ export const PENDING_INC2_MIGRATION_MSG_AR =
 export const PENDING_INC3_MIGRATION_MSG_AR =
   'ترحيلات قاعدة البيانات للمرحلة الثالثة (المستحقون وصور البطاقات الخاصة) لم تُطبَّق على Supabase بعد. ستعمل هذه الشاشة تلقائياً بعد تنفيذ ملفي SQL.';
 
+export const PENDING_INC4_MIGRATION_MSG_AR =
+  'ترحيلات قاعدة البيانات للمرحلة الرابعة (طلبات الشنط والتجهيز والتوزيع) لم تُطبَّق على Supabase بعد. ستعمل هذه الشاشة تلقائياً بعد تنفيذ ملفي SQL.';
 
-export const PENDING_INC3_MIGRATION_MSG_AR =
-  'ترحيلات قاعدة البيانات للمرحلة الثالثة (المستحقون وصور البطاقات الخاصة) لم تُطبَّق على Supabase بعد. ستعمل هذه الشاشة تلقائياً بعد تنفيذ ملفي SQL.';
-
+export const PENDING_INC5_MIGRATION_MSG_AR =
+  'ترحيلات قاعدة البيانات للمرحلة الخامسة (لوحة المتابعة والتقارير واستيراد Excel) لم تُطبَّق على Supabase بعد.';

@@ -10,7 +10,7 @@ import { FeedbackBanner } from '../../components/ui/Primitives';
 const TARGET_LABELS: Record<FinancialReversalTarget, string> = {
   donation: 'التبرع',
   expense: 'المصروف',
-  reimbursement_settlement: 'دفعة التعويض',
+  reimbursement_settlement: 'دفعة رد المستحقات',
   internal_transfer: 'التحويل المؤكد',
 };
 

@@ -7,6 +7,9 @@ import { DonationsPage } from './features/donations/DonationsPage';
 import { ExpensesPage } from './features/expenses/ExpensesPage';
 import { CustodyPage } from './features/custody/CustodyPage';
 import { BeneficiariesPage } from './features/beneficiaries/BeneficiariesPage';
+import { BagRequestsPage } from './features/bag-requests/BagRequestsPage';
+import { DistributionPage } from './features/distribution/DistributionPage';
+import { ReportsPage } from './features/reports/ReportsPage';
 import { AppShell, type AppRoute } from './components/layout/AppShell';
 import { HomeInc1 } from './HomeInc1';
 import { Button } from './components/ui/Button';
@@ -65,6 +68,12 @@ function AuthenticatedGate() {
           <CustodyPage />
         ) : route === 'beneficiaries' ? (
           <BeneficiariesPage />
+        ) : route === 'bag-requests' ? (
+          <BagRequestsPage />
+        ) : route === 'distribution' ? (
+          <DistributionPage />
+        ) : route === 'reports' ? (
+          <ReportsPage />
         ) : (
           <HomeInc1 onNavigate={setRoute} />
         )}

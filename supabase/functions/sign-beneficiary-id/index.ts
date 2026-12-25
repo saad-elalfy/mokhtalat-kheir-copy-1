@@ -18,10 +18,18 @@ declare const Deno: {
 const SIGNED_URL_TTL_SECONDS = 60;
 const BUCKET = 'beneficiary-ids';
 
+const DEFAULT_ALLOWED_ORIGINS = new Set([
+  'https://ais-dev-zdij3lxdpdb36dvgn36p34-136308452491.europe-west2.run.app',
+  'https://ais-pre-zdij3lxdpdb36dvgn36p34-136308452491.europe-west2.run.app',
+]);
+
 function buildCorsHeaders(req: Request): HeadersInit {
-  const allowedOrigin = Deno.env.get('APP_ORIGIN') ?? '';
-  const origin = req.headers.get('origin') ?? '';
-  const allow = allowedOrigin && origin === allowedOrigin ? origin : allowedOrigin || 'null';
+  const configuredOrigin = (Deno.env.get('APP_ORIGIN') ?? '').trim();
+  const origin = (req.headers.get('origin') ?? '').trim();
+  const isAllowed =
+    (configuredOrigin !== '' && origin === configuredOrigin) ||
+    DEFAULT_ALLOWED_ORIGINS.has(origin);
+  const allow = isAllowed ? origin : configuredOrigin || 'https://ais-dev-zdij3lxdpdb36dvgn36p34-136308452491.europe-west2.run.app';
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',

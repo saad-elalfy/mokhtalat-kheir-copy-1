@@ -8,14 +8,22 @@ import { formatEgp, roundHalfUp2, todayInCairoIso } from '../../lib/normalize';
 import { expenseSchema } from '../../lib/validation';
 import {
   EXPENSE_CATEGORIES_AR,
+  formatCustodyAccountValue,
+  parseCustodyAccountValue,
   type CampaignDirectoryMember,
-  type CustodianKind,
   type CustodyBalanceRow,
 } from '../../types/domain';
 import { uploadExpenseReceipt } from './receiptStorage';
 import { Button } from '../../components/ui/Button';
 import { NumericInput, Select, TextArea, TextInput } from '../../components/ui/FormFields';
 import { CollapsibleSection, FeedbackBanner } from '../../components/ui/Primitives';
+
+function centsToEgpString(cents: bigint): string {
+  const abs = cents < 0n ? -cents : cents;
+  const whole = abs / 100n;
+  const frac = (abs % 100n).toString().padStart(2, '0');
+  return `${cents < 0n ? '-' : ''}${whole}.${frac}`;
+}
 
 export function ExpenseForm({
   directory,
@@ -29,17 +37,18 @@ export function ExpenseForm({
   const { profile } = useAuth();
   const { selectedCampaign, selectedCampaignId, isCampaignAdmin, selectedMembership } = useCampaigns();
 
-  const canSpendTreasury = isCampaignAdmin || Boolean(selectedMembership?.grant_treasury_custodian);
+  // Part III §04: Admin permissions ALONE do NOT authorize treasury spending!
+  const hasTreasuryGrant = Boolean(selectedMembership?.grant_treasury_custodian);
+  const hasActiveTreasuryCustodian = directory.some((m) => m.grant_treasury_custodian);
 
   const [category, setCategory] = useState<string>(EXPENSE_CATEGORIES_AR[0]);
   const [description, setDescription] = useState('');
   const [expenseDate, setExpenseDate] = useState(todayInCairoIso());
   const [purchaserId, setPurchaserId] = useState('');
   const [fundingMode, setFundingMode] = useState<'campaign' | 'personal' | 'mixed'>('campaign');
-  const [paymentKind, setPaymentKind] = useState<CustodianKind>('member');
-  const [paymentUserId, setPaymentUserId] = useState('');
+  const [paymentAccount, setPaymentAccount] = useState('');
 
-  // Empty numeric inputs — never initialized with "0" (UX-01 / P03)
+  // Empty numeric inputs — never initialized with "0"
   const [totalRaw, setTotalRaw] = useState('');
   const [campShareRaw, setCampShareRaw] = useState('');
   const [persShareRaw, setPersShareRaw] = useState('');
@@ -56,20 +65,103 @@ export function ExpenseForm({
 
   useEffect(() => {
     if (profile?.id) {
-      setPurchaserId((prev) => prev || profile.id);
-      setPaymentUserId((prev) => prev || profile.id);
+      setPurchaserId((prev) => (isCampaignAdmin && prev ? prev : profile.id));
+      setPaymentAccount((prev) => prev || formatCustodyAccountValue('member', profile.id));
     }
-  }, [profile?.id]);
+  }, [profile?.id, isCampaignAdmin]);
 
-  // Helper: look up available balance for currently selected custody source
+  // Clear stale treasury selection if grant is revoked
+  useEffect(() => {
+    if (paymentAccount === 'treasury' && !hasTreasuryGrant && profile?.id) {
+      setPaymentAccount(formatCustodyAccountValue('member', profile.id));
+    }
+  }, [paymentAccount, hasTreasuryGrant, profile?.id]);
+
+  // Build unified custody selector options strictly by permissions
+  const custodyAccountOptions = React.useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [];
+    if (profile?.id) {
+      opts.push({
+        value: formatCustodyAccountValue('member', profile.id),
+        label: `عهدتي — ${profile.full_name}`,
+      });
+    }
+    if (isCampaignAdmin) {
+      for (const m of directory) {
+        if (m.user_id === profile?.id) continue;
+        opts.push({
+          value: formatCustodyAccountValue('member', m.user_id),
+          label: `عهدة ${m.full_name}`,
+        });
+      }
+    }
+    if (hasTreasuryGrant) {
+      opts.push({ value: 'treasury', label: 'الخزينة المركزية' });
+    }
+    return opts;
+  }, [profile, directory, isCampaignAdmin, hasTreasuryGrant]);
+
+  const parsedAccount = parseCustodyAccountValue(paymentAccount);
   const activeBalanceRow = custodyRows.find(
     (r) =>
-      r.custodian_kind === paymentKind &&
-      (paymentKind === 'treasury' ? r.custodian_user_id === null : r.custodian_user_id === paymentUserId)
+      r.custodian_kind === parsedAccount.kind &&
+      (parsedAccount.kind === 'treasury'
+        ? r.custodian_user_id === null
+        : r.custodian_user_id === parsedAccount.userId)
   );
   const availableEgp = activeBalanceRow?.available_egp ?? null;
 
-  // Live qty × unit_price preview with full precision before ROUND_HALF_UP (OQ-36)
+  // Dynamic mode switch: clear/normalize hidden fields so stale values never affect submission
+  const handleSwitchFundingMode = (nextMode: 'campaign' | 'personal' | 'mixed') => {
+    setFundingMode(nextMode);
+    setErrors({});
+    setErrorBanner(null);
+
+    if (nextMode === 'campaign') {
+      setCampShareRaw('');
+      setPersShareRaw('');
+      if (profile?.id && !paymentAccount) {
+        setPaymentAccount(formatCustodyAccountValue('member', profile.id));
+      }
+      if (!isCampaignAdmin && profile?.id) {
+        setPurchaserId(profile.id);
+      }
+    } else if (nextMode === 'personal') {
+      setCampShareRaw('');
+      setPersShareRaw('');
+      if (profile?.id && !isCampaignAdmin) {
+        setPurchaserId(profile.id);
+      }
+    } else if (nextMode === 'mixed') {
+      if (profile?.id && !paymentAccount) {
+        setPaymentAccount(formatCustodyAccountValue('member', profile.id));
+      }
+      if (profile?.id && !isCampaignAdmin) {
+        setPurchaserId(profile.id);
+      }
+    }
+  };
+
+  // Auto-calculate remaining portion in mixed payment mode
+  const handleCampShareChange = (val: string) => {
+    setCampShareRaw(val);
+    const totalCents = parseEgpToCents(totalRaw);
+    const campCents = parseEgpToCents(val);
+    if (totalCents !== null && totalCents > 0n && campCents !== null && campCents > 0n && campCents < totalCents) {
+      setPersShareRaw(centsToEgpString(totalCents - campCents));
+    }
+  };
+
+  const handlePersShareChange = (val: string) => {
+    setPersShareRaw(val);
+    const totalCents = parseEgpToCents(totalRaw);
+    const persCents = parseEgpToCents(val);
+    if (totalCents !== null && totalCents > 0n && persCents !== null && persCents > 0n && persCents < totalCents) {
+      setCampShareRaw(centsToEgpString(totalCents - persCents));
+    }
+  };
+
+  // Live qty × unit_price preview with full precision before ROUND_HALF_UP
   const computedTotal =
     qtyRaw.trim() !== '' && unitPriceRaw.trim() !== ''
       ? multiplyQtyUnitPriceEgp(qtyRaw, unitPriceRaw)
@@ -83,16 +175,14 @@ export function ExpenseForm({
     const totalCents = parseEgpToCents(totalRaw);
     const availCents = parseEgpToCents(availableEgp);
     if (totalCents === null || availCents === null || availCents <= 0n || totalCents <= availCents) {
-      setFundingMode('mixed');
+      handleSwitchFundingMode('mixed');
       return;
     }
-    const campStr = (availCents / 100n).toString() + '.' + (availCents % 100n).toString().padStart(2, '0');
-    const remCents = totalCents - availCents;
-    const persStr = (remCents / 100n).toString() + '.' + (remCents % 100n).toString().padStart(2, '0');
     setFundingMode('mixed');
-    setCampShareRaw(campStr);
-    setPersShareRaw(persStr);
+    setCampShareRaw(centsToEgpString(availCents));
+    setPersShareRaw(centsToEgpString(totalCents - availCents));
     setErrorBanner(null);
+    setErrors({});
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -101,16 +191,21 @@ export function ExpenseForm({
     setErrorBanner(null);
     setErrors({});
 
+    const effectivePurchaserId = isCampaignAdmin ? purchaserId : profile.id;
+    const effectiveAccount = parseCustodyAccountValue(paymentAccount);
+
     const parsed = expenseSchema.safeParse({
       campaign_id: selectedCampaignId,
       category,
       description,
       expense_date: expenseDate,
-      purchaser_user_id: purchaserId,
+      purchaser_user_id: effectivePurchaserId,
       funding_mode: fundingMode,
-      payment_custodian_kind: fundingMode === 'personal' ? undefined : paymentKind,
+      payment_custodian_kind: fundingMode === 'personal' ? undefined : effectiveAccount.kind,
       payment_custodian_user_id:
-        fundingMode !== 'personal' && paymentKind === 'member' ? paymentUserId : undefined,
+        fundingMode !== 'personal' && effectiveAccount.kind === 'member'
+          ? effectiveAccount.userId ?? undefined
+          : undefined,
       total_raw: totalRaw,
       campaign_funded_raw: fundingMode === 'mixed' ? campShareRaw : undefined,
       personal_funded_raw: fundingMode === 'mixed' ? persShareRaw : undefined,
@@ -146,19 +241,18 @@ export function ExpenseForm({
           ? '0.00'
           : roundHalfUp2(parsed.data.personal_funded_raw ?? '0') ?? '0.00';
 
-    // Client pre-check for immediate mixed-split guidance (server ALSO enforces atomically!)
+    // Client pre-check for immediate mixed-split guidance (server ALSO enforces atomically)
     const campCents = parseEgpToCents(campAmt) ?? 0n;
     const availCents = parseEgpToCents(availableEgp);
     if (campCents > 0n && availCents !== null && campCents > availCents) {
       setErrorBanner(
-        `الرصيد المتاح (${formatEgp(availableEgp ?? '0')}) غير كافٍ لتغطية مبلغ الحملة (${formatEgp(campAmt)}). لا يتم خصم الفرق تلقائياً — يمكنك تأكيد تقسيم يدوي صريح بين أموال الحملة والمال الشخصي.`
+        `الرصيد المتاح (${formatEgp(availableEgp ?? '0')}) غير كافٍ لتغطية مبلغ الحملة (${formatEgp(campAmt)}). لا يتم خصم الفرق تلقائياً — يمكنك اختيار «دفع مختلط» وتحديد الجزأين بوضوح.`
       );
       return;
     }
 
     setSubmitting(true);
 
-    // Optional private receipt upload (missing receipt NEVER blocks ordinary entry — OQ-36)
     let uploadedPath: string | null = null;
     if (receiptFile) {
       const up = await uploadExpenseReceipt(selectedCampaignId, profile.id, receiptFile);
@@ -209,10 +303,14 @@ export function ExpenseForm({
     setNotes('');
     setReceiptFile(null);
     setFundingMode('campaign');
+    if (profile?.id) {
+      setPurchaserId(profile.id);
+      setPaymentAccount(formatCustodyAccountValue('member', profile.id));
+    }
     setIdempotencyKey(createIdempotencyKey('exp'));
     onSaved(
       persAmt !== '0.00'
-        ? 'تم تسجيل المصروف بحالة «بانتظار المراجعة»، وإنشاء مستحق تعويض شخصي (لن يُسدد إلا بعد المراجعة).'
+        ? 'تم تسجيل المصروف بحالة «بانتظار المراجعة»، وإنشاء مستحق رد مستحقات للعضو (يُسدد بعد المراجعة).'
         : 'تم تسجيل المصروف بحالة «بانتظار المراجعة» وتحديث الرصيد المتاح فوراً.'
     );
   };
@@ -237,6 +335,13 @@ export function ExpenseForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
       {errorBanner && <FeedbackBanner tone="error" message={errorBanner} />}
+
+      {!hasActiveTreasuryCustodian && isCampaignAdmin && (
+        <FeedbackBanner
+          tone="info"
+          message="لا يوجد مسؤول خزينة معيّن لهذه الحملة حالياً. للصرف من الخزينة المركزية يجب تعيين أمين خزينة من قسم الإدارة."
+        />
+      )}
 
       <TextInput
         id="exp-desc"
@@ -280,18 +385,18 @@ export function ExpenseForm({
 
       <div className="space-y-2">
         <p className="text-sm font-semibold text-text-primary">مصدر الدفع</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="مصدر الدفع">
           {(
             [
               { id: 'campaign', label: 'أموال الحملة' },
               { id: 'personal', label: 'مالي الخاص' },
-              { id: 'mixed', label: 'تقسيم مشترك' },
+              { id: 'mixed', label: 'دفع مختلط' },
             ] as const
           ).map((mode) => (
             <button
               key={mode.id}
               type="button"
-              onClick={() => setFundingMode(mode.id)}
+              onClick={() => handleSwitchFundingMode(mode.id)}
               className={`min-h-[44px] rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer px-2 ${
                 fundingMode === mode.id
                   ? 'border-brand-primary bg-brand-primary-soft text-brand-primary'
@@ -304,42 +409,148 @@ export function ExpenseForm({
         </div>
       </div>
 
-      {fundingMode !== 'personal' && (
+      {/* Campaign-only: funding custody selector only (hide reimbursement beneficiary) */}
+      {fundingMode === 'campaign' && (
         <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-bg/60 p-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Select
-              id="exp-pay-kind"
-              label="الدفع من"
-              value={paymentKind}
-              onChange={(e) => setPaymentKind(e.target.value as CustodianKind)}
-              options={[
-                { value: 'member', label: 'عهدة عضو' },
-                ...(canSpendTreasury ? [{ value: 'treasury', label: 'الخزينة المركزية' }] : []),
-              ]}
-            />
-            {paymentKind === 'member' && (
-              <Select
-                id="exp-pay-user"
-                label="العضو صاحب العهدة"
-                value={paymentUserId}
-                onChange={(e) => setPaymentUserId(e.target.value)}
-                options={
-                  isCampaignAdmin && directory.length > 0
-                    ? directory.map((m) => ({ value: m.user_id, label: m.full_name }))
-                    : profile
-                      ? [{ value: profile.id, label: profile.full_name }]
-                      : []
-                }
-              />
-            )}
-          </div>
+          <Select
+            id="exp-pay-account"
+            label="العهدة المستخدمة"
+            value={paymentAccount}
+            onChange={(e) => setPaymentAccount(e.target.value)}
+            options={custodyAccountOptions}
+            error={errors.payment_custodian_kind || errors.payment_custodian_user_id}
+          />
           {availableEgp !== null && (
             <p className="text-xs text-text-secondary">
               الرصيد المتاح حالياً في المصدر:{' '}
               <strong className="tabular-nums text-brand-primary">{formatEgp(availableEgp)}</strong>
             </p>
           )}
+          <p className="text-[11px] text-text-secondary">
+            المشتري الافتراضي: <strong className="text-text-primary">{profile?.full_name}</strong> ·
+            رد المستحقات الشخصي: <strong>٠.٠٠ ج.م</strong>
+          </p>
         </div>
+      )}
+
+      {/* Personal-only: hide custody selector; show العضو صاحب المستحقات only if authorized admin */}
+      {fundingMode === 'personal' && (
+        <div className="space-y-2.5 rounded-xl border border-border-subtle bg-surface-bg/60 p-3">
+          {isCampaignAdmin ? (
+            <Select
+              id="exp-purchaser"
+              label="العضو صاحب المستحقات"
+              value={purchaserId}
+              onChange={(e) => setPurchaserId(e.target.value)}
+              options={
+                directory.length > 0
+                  ? directory.map((m) => ({ value: m.user_id, label: m.full_name }))
+                  : profile
+                    ? [{ value: profile.id, label: profile.full_name }]
+                    : []
+              }
+            />
+          ) : (
+            <div className="space-y-1">
+              <span className="block text-sm font-semibold text-text-primary">
+                العضو صاحب المستحقات
+              </span>
+              <div className="flex min-h-[44px] items-center rounded-xl border border-border-subtle bg-surface-card px-3 text-sm font-medium text-text-primary">
+                {profile?.full_name ?? 'عضو'}
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-text-secondary">
+            لا يُخصم هذا المصروف من أي عهدة أو من الخزينة. يُسجَّل كامل المبلغ كالتزام لرد المستحقات للعضو بعد مراجعة المصروف.
+          </p>
+        </div>
+      )}
+
+      {/* Mixed payment: both portions strictly positive + custody + beneficiary */}
+      {fundingMode === 'mixed' && (
+        <div className="space-y-3 rounded-xl border border-brand-primary/30 bg-brand-primary-soft/40 p-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <NumericInput
+              id="exp-camp-share"
+              label="المبلغ المدفوع من أموال الحملة"
+              suffix="ج.م"
+              required
+              value={campShareRaw}
+              onValueChange={handleCampShareChange}
+              placeholder="مثال: 300"
+              error={errors.campaign_funded_raw}
+            />
+            <NumericInput
+              id="exp-pers-share"
+              label="المبلغ المدفوع من المال الشخصي"
+              suffix="ج.م"
+              required
+              value={persShareRaw}
+              onValueChange={handlePersShareChange}
+              placeholder="مثال: 200"
+              error={errors.personal_funded_raw}
+            />
+          </div>
+
+          <Select
+            id="exp-mixed-account"
+            label="العهدة المستخدمة"
+            value={paymentAccount}
+            onChange={(e) => setPaymentAccount(e.target.value)}
+            options={custodyAccountOptions}
+            error={errors.payment_custodian_kind || errors.payment_custodian_user_id}
+          />
+          {availableEgp !== null && (
+            <p className="text-xs text-text-secondary">
+              الرصيد المتاح حالياً في المصدر:{' '}
+              <strong className="tabular-nums text-brand-primary">{formatEgp(availableEgp)}</strong>
+            </p>
+          )}
+
+          {isCampaignAdmin ? (
+            <Select
+              id="exp-mixed-purchaser"
+              label="العضو صاحب المستحقات"
+              value={purchaserId}
+              onChange={(e) => setPurchaserId(e.target.value)}
+              options={
+                directory.length > 0
+                  ? directory.map((m) => ({ value: m.user_id, label: m.full_name }))
+                  : profile
+                    ? [{ value: profile.id, label: profile.full_name }]
+                    : []
+              }
+            />
+          ) : (
+            <div className="text-xs text-text-secondary">
+              العضو صاحب المستحقات:{' '}
+              <strong className="text-text-primary">{profile?.full_name}</strong>
+            </div>
+          )}
+
+          <p className="text-[11px] text-text-secondary">
+            يجب أن يكون كلا الجزأين أكبر من صفر، ومجموعهما يساوي إجمالي المصروف تماماً. سداد رد المستحقات لاحقاً لا يُحسب كمصروف جديد.
+          </p>
+        </div>
+      )}
+
+      {/* Optional on-behalf-of purchaser selector for Campaign-only admins */}
+      {fundingMode === 'campaign' && isCampaignAdmin && (
+        <CollapsibleSection title="تسجيل الشراء نيابة عن عضو آخر (اختياري للمدير)">
+          <Select
+            id="exp-campaign-purchaser"
+            label="المشتري الفعلي"
+            value={purchaserId}
+            onChange={(e) => setPurchaserId(e.target.value)}
+            options={
+              directory.length > 0
+                ? directory.map((m) => ({ value: m.user_id, label: m.full_name }))
+                : profile
+                  ? [{ value: profile.id, label: profile.full_name }]
+                  : []
+            }
+          />
+        </CollapsibleSection>
       )}
 
       {exceedsCustody && (
@@ -348,50 +559,13 @@ export function ExpenseForm({
             المبلغ أكبر من الرصيد المتاح ({formatEgp(availableEgp ?? '0')}).
           </p>
           <p className="text-xs text-text-primary">
-            وفق قاعدة التقسيم الصريح (OQ-24)، لا يتم تحويل الفرق لمال شخصي تلقائياً.
+            لا يتم تحويل الفرق لمال شخصي تلقائياً. يمكنك اختيار الدفع المختلط وتأكيد الجزأين يدوياً.
           </p>
           <Button type="button" variant="secondary" onClick={handleSuggestMixedSplit}>
-            اقتراح تقسيم يدوي (المتاح من الحملة + الباقي شخصي)
+            اقتراح دفع مختلط (المتاح من الحملة + الباقي شخصي)
           </Button>
         </div>
       )}
-
-      {fundingMode === 'mixed' && (
-        <div className="grid gap-3 sm:grid-cols-2 rounded-xl border border-brand-primary/30 bg-brand-primary-soft/40 p-3">
-          <NumericInput
-            id="exp-camp-share"
-            label="حصة الحملة (ج.م)"
-            suffix="ج.م"
-            required
-            value={campShareRaw}
-            onValueChange={setCampShareRaw}
-            error={errors.campaign_funded_raw}
-          />
-          <NumericInput
-            id="exp-pers-share"
-            label="الحصة الشخصية (ج.م)"
-            suffix="ج.م"
-            required
-            value={persShareRaw}
-            onValueChange={setPersShareRaw}
-            error={errors.personal_funded_raw}
-          />
-        </div>
-      )}
-
-      <Select
-        id="exp-purchaser"
-        label="المشتري (يستحق التعويض إن كان الدفع شخصياً)"
-        value={purchaserId}
-        onChange={(e) => setPurchaserId(e.target.value)}
-        options={
-          directory.length > 0
-            ? directory.map((m) => ({ value: m.user_id, label: m.full_name }))
-            : profile
-              ? [{ value: profile.id, label: profile.full_name }]
-              : []
-        }
-      />
 
       <CollapsibleSection title="تفاصيل اختيارية (كمية × سعر / مورد / إيصال / ملاحظات)">
         <div className="grid gap-3 grid-cols-2">

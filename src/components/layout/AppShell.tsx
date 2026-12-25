@@ -17,7 +17,16 @@ import { useCampaigns } from '../../features/campaigns/CampaignContext';
 import { CAMPAIGN_STATUS_LABELS_AR, ROLE_LABELS_AR } from '../../types/domain';
 import { StatusBadge } from '../ui/Primitives';
 
-export type AppRoute = 'home' | 'donations' | 'expenses' | 'custody' | 'beneficiaries' | 'admin';
+export type AppRoute =
+  | 'home'
+  | 'donations'
+  | 'expenses'
+  | 'custody'
+  | 'beneficiaries'
+  | 'bag-requests'
+  | 'distribution'
+  | 'reports'
+  | 'admin';
 
 interface NavItem {
   id: string;
@@ -54,12 +63,13 @@ export function AppShell({
 
   const secondaryNav: NavItem[] = [
     { id: 'beneficiaries', label: 'المستحقون', icon: Users, route: 'beneficiaries', visible: true },
-    { id: 'bags', label: 'الشنط والتوزيع', icon: Package, futureIncrement: 'المرحلة 4', visible: true },
+    { id: 'bag-requests', label: 'طلبات الشنط', icon: Package, route: 'bag-requests', visible: true },
+    { id: 'distribution', label: 'التجهيز والتوزيع', icon: Package, route: 'distribution', visible: true },
     {
       id: 'reports',
       label: 'التقارير',
       icon: BarChart3,
-      futureIncrement: 'المرحلة 5',
+      route: 'reports',
       visible: isSupervisorOrAdmin,
     },
     {
@@ -265,7 +275,11 @@ export function AppShell({
               type="button"
               onClick={() => setDrawerOpen(true)}
               className={`min-h-[58px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
-                currentRoute === 'admin' || currentRoute === 'beneficiaries'
+                currentRoute === 'admin' ||
+                currentRoute === 'reports' ||
+                currentRoute === 'beneficiaries' ||
+                currentRoute === 'bag-requests' ||
+                currentRoute === 'distribution'
                   ? 'text-brand-primary'
                   : 'text-text-secondary'
               }`}
@@ -343,7 +357,7 @@ export function AppShell({
               </div>
 
               <p className="text-xs text-text-secondary leading-relaxed rounded-xl bg-surface-bg p-3">
-                وحدات الشنط والتوزيع والتقارير ستُفعل في المراحل القادمة بعد اعتماد هذه المرحلة.
+                خير المختلط — جروب الخير بالمختلط، المنصورة.
               </p>
             </div>
 

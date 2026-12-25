@@ -166,7 +166,7 @@ export function CampaignClosure() {
               <p className="tabular-nums font-bold text-status-warning">{formatEgp(summary.total_reserved_outgoing_egp)}</p>
             </div>
             <div className="rounded-xl bg-surface-bg p-3">
-              <p className="text-xs text-text-secondary">تعويضات شخصية متبقية</p>
+              <p className="text-xs text-text-secondary">مستحقات شخصية متبقية (رد المستحقات)</p>
               <p className="tabular-nums font-bold text-text-primary">{formatEgp(summary.outstanding_reimbursements_egp)}</p>
             </div>
             <div className="rounded-xl bg-surface-bg p-3">

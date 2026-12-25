@@ -90,9 +90,9 @@ export function ExpensesPage() {
   return (
     <div className="space-y-5">
       <div className="space-y-0.5">
-        <h1 className="text-xl font-bold text-text-primary">المصروفات والتعويضات</h1>
+        <h1 className="text-xl font-bold text-text-primary">المصروفات ورد المستحقات</h1>
         <p className="text-sm text-text-secondary">
-          تسجيل المصروفات فوراً ثم مراجعتها وسداد المشتريات الشخصية لحملة «{selectedCampaign.name}»
+          تسجيل المصروفات فوراً ثم مراجعتها ورد مستحقات المشتريات الشخصية لحملة «{selectedCampaign.name}»
         </p>
       </div>
 
@@ -105,7 +105,7 @@ export function ExpensesPage() {
           [
             { id: 'entry', label: 'تسجيل مصروف' },
             { id: 'review', label: pendingCount > 0 ? `السجل والمراجعة (${pendingCount})` : 'السجل والمراجعة' },
-            { id: 'reimbursements', label: 'التعويضات الشخصية' },
+            { id: 'reimbursements', label: 'رد المستحقات' },
           ] as const
         ).map((item) => (
           <button

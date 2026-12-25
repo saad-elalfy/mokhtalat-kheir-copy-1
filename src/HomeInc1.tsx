@@ -1,15 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeftRight, HandCoins, Receipt, Settings, Users } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  BarChart3,
+  HandCoins,
+  Landmark,
+  Package,
+  Receipt,
+  Settings,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { supabase } from './lib/supabase';
-import { isMissingDbObjectError, PENDING_INC2_MIGRATION_MSG_AR } from './lib/supabaseErrors';
+import { isMissingDbObjectError, PENDING_INC5_MIGRATION_MSG_AR } from './lib/supabaseErrors';
 import { useAuth } from './features/auth/AuthContext';
 import { useCampaigns } from './features/campaigns/CampaignContext';
 import { formatEgp } from './lib/normalize';
 import {
   CAMPAIGN_STATUS_LABELS_AR,
   ROLE_LABELS_AR,
-  type CampaignFinancialSummary,
-  type CustodyBalanceRow,
+  type CampaignDashboardStats,
 } from './types/domain';
 import type { AppRoute } from './components/layout/AppShell';
 import { Button } from './components/ui/Button';
@@ -17,76 +26,70 @@ import { Card, EmptyState, FeedbackBanner, LoadingState, StatusBadge } from './c
 
 export function HomeInc1({ onNavigate }: { onNavigate: (route: AppRoute) => void }) {
   const { profile, isSystemAdmin, error: authError } = useAuth();
-  const { campaigns, selectedCampaign, selectedCampaignId, selectedRole, isCampaignAdmin, loading, error } =
-    useCampaigns();
+  const {
+    campaigns,
+    selectedCampaign,
+    selectedCampaignId,
+    selectedMembership,
+    selectedRole,
+    isCampaignAdmin,
+    loading,
+    error,
+  } = useCampaigns();
 
-  const [myCustody, setMyCustody] = useState<CustodyBalanceRow | null>(null);
-  const [summary, setSummary] = useState<CampaignFinancialSummary | null>(null);
-  const [pendingInc2, setPendingInc2] = useState(false);
+  const [stats, setStats] = useState<CampaignDashboardStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [pendingInc5, setPendingInc5] = useState(false);
 
   const canManage = isSystemAdmin || isCampaignAdmin;
   const isSupervisorOrAdmin = isCampaignAdmin || selectedRole === 'supervisor';
+  const hasTreasuryGrant = Boolean(selectedMembership?.grant_treasury_custodian);
 
   useEffect(() => {
     if (!supabase || !selectedCampaignId || !profile?.id) {
-      setMyCustody(null);
-      setSummary(null);
-      setPendingInc2(false);
+      setStats(null);
+      setPendingInc5(false);
       return;
     }
 
     const client = supabase;
     let cancelled = false;
-    setPendingInc2(false);
+    setStatsLoading(true);
+    setPendingInc5(false);
 
-    const loadHomeFinancials = async () => {
+    const loadDashboard = async () => {
       try {
-        const balRes = await client.rpc('get_campaign_custody_balances', {
+        const { data, error: rpcErr } = await client.rpc('get_campaign_dashboard_stats', {
           p_campaign_id: selectedCampaignId,
         });
         if (cancelled) return;
-        if (balRes.error) {
-          setMyCustody(null);
-          if (isMissingDbObjectError(balRes.error)) setPendingInc2(true);
-        } else {
-          const rows = Array.isArray(balRes.data) ? (balRes.data as CustodyBalanceRow[]) : [];
-          setMyCustody(
-            rows.find((r) => r.custodian_kind === 'member' && r.custodian_user_id === profile.id) ??
-              null
-          );
+        setStatsLoading(false);
+        if (rpcErr) {
+          setStats(null);
+          if (isMissingDbObjectError(rpcErr)) setPendingInc5(true);
+          return;
         }
-
-        if (isSupervisorOrAdmin) {
-          const sumRes = await client.rpc('get_campaign_financial_summary', {
-            p_campaign_id: selectedCampaignId,
-          });
-          if (cancelled) return;
-          if (sumRes.error) {
-            setSummary(null);
-            if (isMissingDbObjectError(sumRes.error)) setPendingInc2(true);
-          } else if (Array.isArray(sumRes.data) && sumRes.data[0]) {
-            setSummary(sumRes.data[0] as CampaignFinancialSummary);
-          } else {
-            setSummary(null);
-          }
-        } else {
-          setSummary(null);
-        }
+        setStats((data as CampaignDashboardStats | null) ?? null);
       } catch {
         if (cancelled) return;
-        setMyCustody(null);
-        setSummary(null);
+        setStatsLoading(false);
+        setStats(null);
       }
     };
 
-    void loadHomeFinancials();
+    void loadDashboard();
 
     return () => {
       cancelled = true;
     };
-  }, [selectedCampaignId, profile?.id, isSupervisorOrAdmin]);
+  }, [selectedCampaignId, profile?.id]);
 
   if (loading) return <LoadingState label="جاري تحميل الحملات..." />;
+
+  const fin = stats?.financial_summary;
+  const expBySource = stats?.expenses_by_source;
+  const ben = stats?.beneficiary_stats;
+  const bags = stats?.bag_stats;
 
   return (
     <div className="space-y-5">
@@ -96,45 +99,35 @@ export function HomeInc1({ onNavigate }: { onNavigate: (route: AppRoute) => void
       </div>
 
       {(authError || error) && <FeedbackBanner tone="error" message={authError ?? error ?? ''} />}
-      {pendingInc2 && <FeedbackBanner tone="info" message={PENDING_INC2_MIGRATION_MSG_AR} />}
+      {pendingInc5 && <FeedbackBanner tone="info" message={PENDING_INC5_MIGRATION_MSG_AR} />}
 
       {selectedCampaign ? (
         <>
+          {/* Campaign Header & Role-Based Quick Actions */}
           <Card className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-text-primary">{selectedCampaign.name}</h2>
+              <div className="space-y-0.5">
+                <h2 className="text-base font-bold text-text-primary">{selectedCampaign.name}</h2>
+                <p className="text-xs text-text-secondary">
+                  {selectedCampaign.campaign_type} · دورك:{' '}
+                  <strong className="text-text-primary">
+                    {selectedRole ? ROLE_LABELS_AR[selectedRole] : 'غير معيّن'}
+                  </strong>
+                  {hasTreasuryGrant && (
+                    <span className="ms-2 font-semibold text-brand-primary">· مسؤول الخزينة</span>
+                  )}
+                </p>
+              </div>
               <StatusBadge
                 label={CAMPAIGN_STATUS_LABELS_AR[selectedCampaign.status]}
                 tone={selectedCampaign.status === 'active' ? 'success' : 'neutral'}
               />
             </div>
-            <p className="text-sm text-text-secondary">
-              {selectedCampaign.campaign_type} · دورك الحالي:{' '}
-              <strong className="text-text-primary">
-                {selectedRole ? ROLE_LABELS_AR[selectedRole] : 'غير معيّن'}
-              </strong>
-            </p>
+
             {campaigns.length > 1 && (
               <p className="text-xs text-text-secondary">
                 لديك صلاحية الوصول إلى {campaigns.length} حملات. يمكنك التبديل من الشريط العلوي.
               </p>
-            )}
-
-            {myCustody && (
-              <div className="grid grid-cols-2 gap-2.5 pt-1 text-sm">
-                <div className="rounded-xl bg-brand-primary-soft p-3">
-                  <p className="text-xs text-text-secondary">عهدتك المتاحة</p>
-                  <p className="tabular-nums font-bold text-brand-primary">
-                    {formatEgp(myCustody.available_egp)}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-status-warning-soft p-3">
-                  <p className="text-xs text-text-secondary">تحويلات محجوزة / معلقة</p>
-                  <p className="tabular-nums font-bold text-status-warning">
-                    {formatEgp(myCustody.transfers_out_reserved_egp)}
-                  </p>
-                </div>
-              </div>
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
@@ -154,52 +147,311 @@ export function HomeInc1({ onNavigate }: { onNavigate: (route: AppRoute) => void
                 <Users className="h-4 w-4" aria-hidden="true" />
                 المستحقون
               </Button>
-            </div>
-
-            {canManage && (
-              <div className="pt-1">
+              <Button variant="secondary" onClick={() => onNavigate('bag-requests')}>
+                <Package className="h-4 w-4" aria-hidden="true" />
+                طلبات الشنط
+              </Button>
+              <Button variant="secondary" onClick={() => onNavigate('distribution')}>
+                <Package className="h-4 w-4" aria-hidden="true" />
+                التجهيز والتوزيع
+              </Button>
+              {isSupervisorOrAdmin && (
+                <Button variant="secondary" onClick={() => onNavigate('reports')}>
+                  <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                  التقارير والتصدير
+                </Button>
+              )}
+              {canManage && (
                 <Button variant="ghost" onClick={() => onNavigate('admin')}>
                   <Settings className="h-4 w-4" aria-hidden="true" />
-                  إدارة الحملة والفريق والإغلاق
+                  الإدارة والاستيراد
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
           </Card>
 
-          {isSupervisorOrAdmin && summary && (
-            <Card className="space-y-3">
-              <h2 className="text-base font-bold text-text-primary">ملخص مالي فوري (للمشرف والمدير)</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-sm">
-                <div className="rounded-xl bg-surface-bg p-3">
+          {stats?.has_active_treasurer === false && isCampaignAdmin && (
+            <FeedbackBanner
+              tone="warning"
+              title="لم يُعيَّن مسؤول خزينة نشط بعد"
+              message="وفقاً لفصل الصلاحيات، دور المدير وحده لا يمنح صلاحية الصرف أو التحويل أو تأكيد الاستلام من الخزينة المركزية. يُرجى تعيين مسؤول الخزينة من قسم الفريق والصلاحيات."
+            />
+          )}
+
+          {statsLoading && <LoadingState label="جاري تحديث مؤشرات لوحة المتابعة..." />}
+
+          {/* Separate Personal Custody & Central Treasury Cards (DEC-052 — NEVER merged!) */}
+          {stats && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {stats.my_custody && (
+                <Card className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="h-5 w-5 text-brand-primary" aria-hidden="true" />
+                    <h2 className="text-base font-bold text-text-primary">عهدتي الشخصية</h2>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 text-sm">
+                    <div className="rounded-xl bg-brand-primary-soft p-3">
+                      <p className="text-xs text-text-secondary">المتاح للصرف</p>
+                      <p className="tabular-nums font-bold text-brand-primary">
+                        {formatEgp(stats.my_custody.available_egp)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-status-warning-soft p-3">
+                      <p className="text-xs text-text-secondary">محجوز (صادر معلق)</p>
+                      <p className="tabular-nums font-bold text-status-warning">
+                        {formatEgp(stats.my_custody.transfers_out_reserved_egp)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">وارد بانتظار تأكيدي</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {formatEgp(stats.my_custody.transfers_in_pending_egp)} ({stats.my_pending_transfers_in})
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">إجمالي عهدتي</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {formatEgp(stats.my_custody.total_including_reserved_egp)}
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+              )}
+
+              {stats.treasury && (
+                <Card className="space-y-3 border-brand-secondary/40">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Landmark className="h-5 w-5 text-brand-secondary" aria-hidden="true" />
+                      <h2 className="text-base font-bold text-text-primary">الخزينة المركزية</h2>
+                    </div>
+                    <StatusBadge
+                      label={hasTreasuryGrant ? 'صلاحية تصرّف مفعّلة' : 'عرض فقط (ليست مسؤول خزينة)'}
+                      tone={hasTreasuryGrant ? 'success' : 'warning'}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 text-sm">
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">المتاح بالخزينة</p>
+                      <p className="tabular-nums font-bold text-brand-primary">
+                        {formatEgp(stats.treasury.available_egp)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-status-warning-soft p-3">
+                      <p className="text-xs text-text-secondary">محجوز (صادر معلق)</p>
+                      <p className="tabular-nums font-bold text-status-warning">
+                        {formatEgp(stats.treasury.transfers_out_reserved_egp)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">وارد بانتظار تأكيد الخزينة</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {formatEgp(stats.treasury.transfers_in_pending_egp)} ({stats.treasury_pending_transfers_in})
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">رد مستحقات معتمد بانتظار الصرف</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {formatEgp(stats.approved_unsettled_obligations_egp)}
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {/* Campaign-Wide Financial Dashboard (Supervisor / Admin ONLY — PM #36) */}
+          {isSupervisorOrAdmin && fin && expBySource && (
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-text-primary">المؤشرات المالية للحملة</h2>
+                <Button variant="ghost" onClick={() => onNavigate('reports')}>
+                  عرض التقارير الكاملة
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-sm">
+                <div className="rounded-xl bg-brand-primary-soft p-3">
                   <p className="text-xs text-text-secondary">إجمالي نقدية الحملة</p>
                   <p className="tabular-nums font-bold text-brand-primary">
-                    {formatEgp(summary.campaign_total_cash_egp)}
+                    {formatEgp(fin.campaign_total_cash_egp)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-surface-bg p-3">
-                  <p className="text-xs text-text-secondary">مصروفات بانتظار المراجعة</p>
-                  <p className="tabular-nums font-bold text-status-warning">{summary.pending_review_count}</p>
-                </div>
-                <div className="rounded-xl bg-surface-bg p-3">
-                  <p className="text-xs text-text-secondary">تحويلات معلقة / نزاع</p>
+                  <p className="text-xs text-text-secondary">المتاح للصرف</p>
                   <p className="tabular-nums font-bold text-text-primary">
-                    {summary.pending_transfers_count + summary.disputed_transfers_count}
+                    {formatEgp(fin.total_available_cash_egp)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-status-warning-soft p-3">
+                  <p className="text-xs text-text-secondary">محجوز بتحويلات معلقة</p>
+                  <p className="tabular-nums font-bold text-status-warning">
+                    {formatEgp(fin.total_reserved_outgoing_egp)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-surface-bg p-3">
-                  <p className="text-xs text-text-secondary">تعويضات شخصية متبقية</p>
+                  <p className="text-xs text-text-secondary">إجمالي عهد الأعضاء</p>
                   <p className="tabular-nums font-bold text-text-primary">
-                    {formatEgp(summary.outstanding_reimbursements_egp)}
+                    {formatEgp(stats?.member_custody_total_egp ?? '0')}
                   </p>
                 </div>
-                <div className="rounded-xl bg-surface-bg p-3 col-span-2">
-                  <p className="text-xs text-text-secondary">تبرعات عينية (منفصلة عن النقدية)</p>
+
+                <div className="rounded-xl bg-surface-bg p-3">
+                  <p className="text-xs text-text-secondary">التبرعات النقدية</p>
+                  <p className="tabular-nums font-bold text-status-success">
+                    {formatEgp(fin.cash_donations_egp)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface-bg p-3">
+                  <p className="text-xs text-text-secondary">التبرعات العينية (منفصلة)</p>
                   <p className="tabular-nums font-bold text-text-primary">
-                    {summary.in_kind_donations_count} صنف
+                    {fin.in_kind_donations_count} صنف
+                  </p>
+                  <p className="text-[11px] text-text-secondary tabular-nums">
+                    تقديري: {formatEgp(fin.in_kind_estimated_total_egp)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface-bg p-3">
+                  <p className="text-xs text-text-secondary">إجمالي المصروفات</p>
+                  <p className="tabular-nums font-bold text-text-primary">
+                    {formatEgp(fin.expenses_total_egp)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface-bg p-3">
+                  <p className="text-xs text-text-secondary">المتبقي لرد المستحقات</p>
+                  <p className="tabular-nums font-bold text-status-warning">
+                    {formatEgp(fin.outstanding_reimbursements_egp)}
                   </p>
                 </div>
               </div>
+
+              <div className="border-t border-border-subtle pt-3 space-y-2">
+                <h3 className="text-xs font-bold text-text-secondary">المصروفات حسب مصدر الدفع</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-sm">
+                  <div className="rounded-xl border border-border-subtle p-3">
+                    <p className="text-xs text-text-secondary">أموال الحملة ({expBySource.campaign_only_count})</p>
+                    <p className="tabular-nums font-bold text-text-primary">
+                      {formatEgp(expBySource.campaign_only_egp)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border-subtle p-3">
+                    <p className="text-xs text-text-secondary">مالي الخاص ({expBySource.personal_only_count})</p>
+                    <p className="tabular-nums font-bold text-text-primary">
+                      {formatEgp(expBySource.personal_only_egp)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border-subtle p-3">
+                    <p className="text-xs text-text-secondary">دفع مختلط ({expBySource.mixed_count})</p>
+                    <p className="tabular-nums font-bold text-text-primary">
+                      {formatEgp(expBySource.mixed_egp)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-text-secondary pt-1">
+                <span>مصروفات بانتظار المراجعة: <strong className="text-text-primary tabular-nums">{fin.pending_review_count}</strong></span>
+                <span>مصروفات معترض عليها: <strong className="text-status-error tabular-nums">{fin.disputed_expenses_count}</strong></span>
+                <span>تحويلات معلقة: <strong className="text-text-primary tabular-nums">{fin.pending_transfers_count}</strong></span>
+                <span>تحويلات متنازع عليها: <strong className="text-status-warning tabular-nums">{fin.disputed_transfers_count}</strong></span>
+              </div>
             </Card>
+          )}
+
+          {/* Beneficiary & Bag Operations Summary */}
+          {stats && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {isSupervisorOrAdmin && ben && (
+                <Card className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Users className="h-5 w-5 text-brand-primary" aria-hidden="true" />
+                    <h2 className="text-base font-bold text-text-primary">إحصاءات المستحقين</h2>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 text-sm">
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">المسجلون بالحملة</p>
+                      <p className="tabular-nums font-bold text-text-primary">{ben.total_in_campaign}</p>
+                    </div>
+                    <div className="rounded-xl bg-brand-primary-soft p-3">
+                      <p className="text-xs text-text-secondary">تم التسليم لهم (فريد)</p>
+                      <p className="tabular-nums font-bold text-brand-primary">{ben.unique_delivered}</p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">لديهم رقم قومي مسجل</p>
+                      <p className="tabular-nums font-bold text-text-primary">{ben.with_national_id}</p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">لديهم صور بطاقة خاصة</p>
+                      <p className="tabular-nums font-bold text-text-primary">{ben.with_id_documents}</p>
+                    </div>
+                  </div>
+                </Card>
+              )}
+
+              {bags && (
+                <Card className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Package className="h-5 w-5 text-brand-primary" aria-hidden="true" />
+                    <h2 className="text-base font-bold text-text-primary">إحصاءات الشنط والتوزيع</h2>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-sm">
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">المطلوب / المعتمد</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {bags.total_requested_qty} / {bags.total_approved_qty}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">المجهَّز / المتاح</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {bags.total_prepared_qty} / {bags.available_stock_qty}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">بعهدة الأعضاء</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {bags.total_member_custody_available_qty}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-brand-primary-soft p-3">
+                      <p className="text-xs text-text-secondary">توزيع مسجل (شنطة)</p>
+                      <p className="tabular-nums font-bold text-brand-primary">
+                        {bags.final_distributed_named_qty}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">توزيع عام (شنطة)</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {bags.final_distributed_unnamed_qty}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-bg p-3">
+                      <p className="text-xs text-text-secondary">تالف / مفقود مؤكد</p>
+                      <p className="tabular-nums font-bold text-text-primary">
+                        {bags.confirmed_damaged_lost_qty}
+                      </p>
+                    </div>
+                  </div>
+                  {stats.my_bag_custody && (
+                    <p className="text-xs text-text-secondary pt-1">
+                      عهدتي الحالية من الشنط:{' '}
+                      <strong className="text-brand-primary tabular-nums">
+                        {stats.my_bag_custody.available_custody_qty} شنطة متاحة
+                      </strong>
+                      {stats.my_bag_custody.reserved_pending_qty + stats.my_bag_custody.reserved_disputed_qty > 0 && (
+                        <>
+                          {' · '}
+                          <span className="tabular-nums text-status-warning">
+                            {stats.my_bag_custody.reserved_pending_qty + stats.my_bag_custody.reserved_disputed_qty} محجوزة
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  )}
+                </Card>
+              )}
+            </div>
           )}
         </>
       ) : (

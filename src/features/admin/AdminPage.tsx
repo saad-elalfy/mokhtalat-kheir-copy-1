@@ -4,12 +4,14 @@ import { useCampaigns } from '../campaigns/CampaignContext';
 import { CampaignsSection } from './CampaignsSection';
 import { CampaignClosure } from './CampaignClosure';
 import { BeneficiaryMerge } from './BeneficiaryMerge';
+import { BagDisputes } from './BagDisputes';
+import { ExcelImport } from './ExcelImport';
 import { TeamSection } from './TeamSection';
 import { AuditLogView } from './AuditLogView';
 import { Button } from '../../components/ui/Button';
 import { FeedbackBanner } from '../../components/ui/Primitives';
 
-type AdminTab = 'campaigns' | 'closure' | 'beneficiaries' | 'team' | 'audit';
+type AdminTab = 'campaigns' | 'closure' | 'beneficiaries' | 'bag-disputes' | 'imports' | 'team' | 'audit';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
   const { isSystemAdmin } = useAuth();
@@ -91,15 +93,29 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
         <button
           type="button"
           role="tab"
-          aria-selected={tab === 'beneficiaries'}
-          onClick={() => setTab('beneficiaries')}
+          aria-selected={tab === 'bag-disputes'}
+          onClick={() => setTab('bag-disputes')}
           className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold cursor-pointer border ${
-            tab === 'beneficiaries'
+            tab === 'bag-disputes'
               ? 'bg-brand-primary text-white border-brand-primary'
               : 'bg-surface-card text-text-primary border-border-subtle'
           }`}
         >
-          دمج المستحقين
+          نزاعات الشنط
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'imports'}
+          onClick={() => setTab('imports')}
+          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold cursor-pointer border ${
+            tab === 'imports'
+              ? 'bg-brand-primary text-white border-brand-primary'
+              : 'bg-surface-card text-text-primary border-border-subtle'
+          }`}
+        >
+          استيراد Excel
         </button>
 
         {isSystemAdmin && (
@@ -137,6 +153,8 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
       {tab === 'campaigns' && <CampaignsSection />}
       {tab === 'closure' && <CampaignClosure />}
       {tab === 'beneficiaries' && <BeneficiaryMerge />}
+      {tab === 'bag-disputes' && <BagDisputes />}
+      {tab === 'imports' && <ExcelImport />}
       {tab === 'team' && <TeamSection />}
       {tab === 'audit' && <AuditLogView />}
     </div>

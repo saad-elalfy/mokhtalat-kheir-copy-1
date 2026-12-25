@@ -609,21 +609,6 @@ begin
       using errcode = '42501';
   end if;
 
-  if not public.is_system_admin()
-     and v_doc.campaign_id <> p_campaign_id
-     and not exists (
-       select 1 from public.campaign_beneficiaries cb
-       where cb.beneficiary_id = v_doc.beneficiary_id
-         and cb.campaign_id = p_campaign_id
-     ) then
-    perform public.write_sensitive_access_event(
-      p_campaign_id, v_doc.beneficiary_id, v_doc.id, v_actor,
-      'id_view_denied', 'denied', 'Beneficiary not scoped to requested campaign'
-    );
-    raise exception 'غير مصرح لك بعرض صورة بطاقة خارج نطاق حملتك.'
-      using errcode = '42501';
-  end if;
-
   perform public.write_sensitive_access_event(
     p_campaign_id, v_doc.beneficiary_id, v_doc.id, v_actor,
     'id_view_authorized', 'allowed', 'Short-lived signed URL issued (60s)'
