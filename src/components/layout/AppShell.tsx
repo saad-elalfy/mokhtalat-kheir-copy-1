@@ -13,8 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
+import { useBranding } from '../../features/branding/BrandingContext';
 import { useCampaigns } from '../../features/campaigns/CampaignContext';
 import { CAMPAIGN_STATUS_LABELS_AR, ROLE_LABELS_AR } from '../../types/domain';
+import { BrandLogo } from '../ui/BrandLogo';
 import { StatusBadge } from '../ui/Primitives';
 
 export type AppRoute =
@@ -47,6 +49,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const { profile, isSystemAdmin, signOut } = useAuth();
+  const { branding } = useBranding();
   const { campaigns, selectedCampaign, selectedCampaignId, selectedRole, selectCampaign, isCampaignAdmin } =
     useCampaigns();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -90,9 +93,14 @@ export function AppShell({
     <div className="min-h-[100dvh] bg-surface-bg flex flex-col lg:flex-row">
       {/* Desktop right-side RTL sidebar (ux-plan.md §6) */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-e border-border-subtle bg-surface-card">
-        <div className="p-4 border-b border-border-subtle space-y-1">
-          <div className="text-lg font-bold text-brand-primary">خير المختلط</div>
-          <p className="text-xs text-text-secondary">جروب الخير — نظام إدارة الحملات</p>
+        <div className="p-4 border-b border-border-subtle flex items-center gap-3">
+          <BrandLogo logoUrl={branding.logo_url} alt={branding.arabic_name} size="md" />
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-lg font-bold text-brand-primary truncate">{branding.arabic_name}</div>
+            <p className="text-xs text-text-secondary truncate">
+              {branding.tagline ?? 'جروب الخير — نظام إدارة الحملات'}
+            </p>
+          </div>
         </div>
 
         <nav className="flex-1 p-3 space-y-1" aria-label="التنقل الرئيسي">
@@ -191,9 +199,12 @@ export function AppShell({
         <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface-card/95 backdrop-blur px-4 py-2.5">
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="lg:hidden text-base font-bold text-brand-primary whitespace-nowrap">
-                خير المختلط
-              </span>
+              <div className="lg:hidden flex items-center gap-2 shrink-0">
+                <BrandLogo logoUrl={branding.logo_url} alt={branding.arabic_name} size="sm" />
+                <span className="text-base font-bold text-brand-primary whitespace-nowrap">
+                  {branding.arabic_name}
+                </span>
+              </div>
               {selectedCampaign ? (
                 <div className="flex items-center gap-2 min-w-0">
                   {campaigns.length > 1 ? (
@@ -357,7 +368,7 @@ export function AppShell({
               </div>
 
               <p className="text-xs text-text-secondary leading-relaxed rounded-xl bg-surface-bg p-3">
-                خير المختلط — جروب الخير بالمختلط، المنصورة.
+                {branding.arabic_name} — جروب الخير بالمختلط، المنصورة.
               </p>
             </div>
 

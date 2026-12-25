@@ -38,3 +38,6 @@ export const PENDING_INC4_MIGRATION_MSG_AR =
 
 export const PENDING_INC5_MIGRATION_MSG_AR =
   'ترحيلات قاعدة البيانات للمرحلة الخامسة (لوحة المتابعة والتقارير واستيراد Excel) لم تُطبَّق على Supabase بعد.';
+
+export const PENDING_BRANDING_MIGRATION_MSG_AR =
+  'ترحيل إعدادات هوية التطبيق لم يُطبَّق على Supabase بعد. يتم عرض الهوية الافتراضية مؤقتاً.';

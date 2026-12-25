@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { useBranding } from '../branding/BrandingContext';
+import { BrandLogo } from '../../components/ui/BrandLogo';
 import { loginSchema } from '../../lib/validation';
 import { clientEnv } from '../../lib/env';
 import { Button } from '../../components/ui/Button';
@@ -9,6 +11,7 @@ import { Card, FeedbackBanner } from '../../components/ui/Primitives';
 
 export function LoginPage() {
   const { configured, signIn } = useAuth();
+  const { branding } = useBranding();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
@@ -45,11 +48,16 @@ export function LoginPage() {
   return (
     <main className="min-h-[100dvh] flex flex-col items-center justify-center bg-surface-bg px-4 py-8">
       <div className="w-full max-w-md space-y-5">
-        <div className="text-center space-y-1.5">
-          <div className="inline-flex items-center justify-center rounded-2xl bg-brand-primary-soft px-4 py-2 text-brand-primary">
-            <span className="text-xl font-bold tracking-tight">خير المختلط</span>
+        <div className="text-center space-y-2">
+          <div className="flex flex-col items-center gap-2">
+            <BrandLogo logoUrl={branding.logo_url} alt={branding.arabic_name} size="lg" />
+            <div className="inline-flex items-center justify-center rounded-2xl bg-brand-primary-soft px-4 py-1.5 text-brand-primary">
+              <span className="text-xl font-bold tracking-tight">{branding.arabic_name}</span>
+            </div>
           </div>
-          <p className="text-xs font-medium text-brand-secondary">خيرنا في لمّتنا</p>
+          {branding.tagline && (
+            <p className="text-xs font-medium text-brand-secondary">{branding.tagline}</p>
+          )}
           <p className="text-xs text-text-secondary">
             نظام إدارة حملات مجموعة جروب الخير — المختلط، المنصورة
           </p>

@@ -14,7 +14,14 @@ import {
   type CampaignReportsData,
   type ImportDomain,
 } from '../../types/domain';
+import { buildBrandingExportPrefix, DEFAULT_APP_BRANDING } from '../../lib/branding';
 import { neutralizeExcelCell } from './sanitize';
+
+export interface ExportBranding {
+  arabic_name?: string;
+  english_name?: string;
+  tagline?: string | null;
+}
 
 type ExcelCell =
   | { value: string; type?: StringConstructor; fontWeight?: 'bold'; backgroundColor?: string }
@@ -57,14 +64,19 @@ async function downloadSheet(fileName: string, sheetName: string, rows: ExcelShe
 export async function exportReportToExcel(
   reportKey: string,
   campaignName: string,
-  data: CampaignReportsData
+  data: CampaignReportsData,
+  branding?: ExportBranding
 ): Promise<void> {
-  const prefix = `خير_المختلط_${campaignName}`;
+  const brandPrefix = buildBrandingExportPrefix(branding?.arabic_name);
+  const brandArabic = (branding?.arabic_name ?? '').trim() || DEFAULT_APP_BRANDING.arabic_name;
+  const brandEnglish = (branding?.english_name ?? '').trim() || DEFAULT_APP_BRANDING.english_name;
+  const prefix = `${brandPrefix}_${campaignName}`;
 
   if (reportKey === 'summary' && data.financial_summary) {
     const s = data.financial_summary;
     const rows: ExcelSheetRow[] = [
       headerRow(['البند', 'القيمة (ج.م / عدد)', 'ملاحظات']),
+      [textCell('اسم التطبيق'), textCell(`${brandArabic} (${brandEnglish})`), textCell(branding?.tagline ?? '')],
       [textCell('الأرصدة الافتتاحية الموثقة'), numCell(s.opening_total_egp), textCell('ليست تبرعات جديدة')],
       [textCell('إجمالي التبرعات النقدية'), numCell(s.cash_donations_egp), textCell('تُضاف أولاً لعهدة المُحصِّل')],
       [textCell('إجمالي المصروفات (الكل)'), numCell(s.expenses_total_egp), textCell('يشمل الممول من الحملة والمالي الخاص')],
@@ -343,14 +355,16 @@ export async function exportReportToExcel(
         numCell(h.unique_beneficiaries, false),
       ]),
     ];
-    await downloadSheet(`خير_المختلط_مقارنة_الحملات.xlsx`, 'مقارنة الحملات', rows);
+    await downloadSheet(`${brandPrefix}_مقارنة_الحملات.xlsx`, 'مقارنة الحملات', rows);
   }
 }
 
 export async function exportBeneficiariesPiiToExcel(
   campaignName: string,
-  rowsData: BeneficiaryPiiExportRow[]
+  rowsData: BeneficiaryPiiExportRow[],
+  branding?: ExportBranding
 ): Promise<void> {
+  const brandPrefix = buildBrandingExportPrefix(branding?.arabic_name);
   const rows: ExcelSheetRow[] = [
     headerRow([
       'الاسم الكامل',
@@ -381,7 +395,7 @@ export async function exportBeneficiariesPiiToExcel(
       textCell(r.notes),
     ]),
   ];
-  await downloadSheet(`خير_المختلط_${campaignName}_المستحقون_شخصي.xlsx`, 'المستحقون (مصرح)', rows);
+  await downloadSheet(`${brandPrefix}_${campaignName}_المستحقون_شخصي.xlsx`, 'المستحقون (مصرح)', rows);
 }
 
 export async function downloadImportTemplate(domain: ImportDomain): Promise<void> {

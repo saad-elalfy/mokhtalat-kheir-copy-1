@@ -8,10 +8,11 @@ import { BagDisputes } from './BagDisputes';
 import { ExcelImport } from './ExcelImport';
 import { TeamSection } from './TeamSection';
 import { AuditLogView } from './AuditLogView';
+import { AppSettingsSection } from './AppSettingsSection';
 import { Button } from '../../components/ui/Button';
 import { FeedbackBanner } from '../../components/ui/Primitives';
 
-type AdminTab = 'campaigns' | 'closure' | 'beneficiaries' | 'bag-disputes' | 'imports' | 'team' | 'audit';
+type AdminTab = 'campaigns' | 'closure' | 'beneficiaries' | 'bag-disputes' | 'imports' | 'team' | 'audit' | 'app-settings';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
   const { isSystemAdmin } = useAuth();
@@ -146,6 +147,19 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
             >
               سجل التدقيق
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'app-settings'}
+              onClick={() => setTab('app-settings')}
+              className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold cursor-pointer border ${
+                tab === 'app-settings'
+                  ? 'bg-brand-primary text-white border-brand-primary'
+                  : 'bg-surface-card text-text-primary border-border-subtle'
+              }`}
+            >
+              إعدادات التطبيق
+            </button>
           </>
         )}
       </div>
@@ -155,8 +169,9 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
       {tab === 'beneficiaries' && <BeneficiaryMerge />}
       {tab === 'bag-disputes' && <BagDisputes />}
       {tab === 'imports' && <ExcelImport />}
-      {tab === 'team' && <TeamSection />}
-      {tab === 'audit' && <AuditLogView />}
+      {tab === 'team' && isSystemAdmin && <TeamSection />}
+      {tab === 'audit' && isSystemAdmin && <AuditLogView />}
+      {tab === 'app-settings' && isSystemAdmin && <AppSettingsSection />}
     </div>
   );
 }

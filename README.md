@@ -22,11 +22,12 @@
 | **Phase 04** | `/speckit.plan` *(incl. UX/UI Architecture)* | **Approved by Owner (`2026-12-24`, `DEC-048`)** |
 | **Phase 05** | `/speckit.tasks` | **Approved by Owner (`2026-12-24`, `DEC-049`)** |
 | **Phase 06** | `/speckit.analyze` | **Reviewed & Approved (`2026-12-24`, `DEC-050`)** |
-| **Phase 07** | `/speckit.implement` — **Increment 01 (`T001`–`T007`)** | **Authorized (`DEC-050`) — In Progress** *(Inc 02–06 NOT authorized)* |
+| **Phase 07** | `/speckit.implement` — **Increments 01–05 (`T001`–`T033`) + `DEC-052`** | **Live on `mokhtalat-kheir-dev`** *(synthetic data only)* |
+| **Phase 07** | **Increment 06 — QA & Release Readiness (`T034`–`T038`)** | **QA Complete (`2026-12-25`) — Production HOLD (`OQ-06` & Human Sign-Off)** |
 
 > **Scope & Legal Notices:**
 > - **جروب الخير** is a local charitable community group in El Mokhtalat, Mansoura. Do **not** represent it as a legally registered charity, association, or foundation (`OQ-11`).
-> - Only **Increment 01 (`T001`–`T007`)** is authorized in Phase 07; `T008`–`T038`, production provisioning, legacy imports, and deployment remain **NOT authorized**.
+> - **Production deployment and real beneficiary/ID data import remain BLOCKED** pending written **`OQ-06`** retention/deletion policy approval, explicit `مسؤول الخزينة` assignment (`DEC-052`), real-device mobile QA (`T036`), staging backup/restore drill (`T037`), and Project Owner go-live sign-off (`Gate 05`). See [`docs/qa-report.md`](docs/qa-report.md) and [`docs/deployment-runbook.md`](docs/deployment-runbook.md).
 
 ---
 

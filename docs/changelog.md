@@ -6,6 +6,28 @@ The format follows Semantic Versioning (`MAJOR.MINOR.PATCH`) as defined in Const
 
 ---
 
+## [1.7.0] — 2026-12-25 *(Pre-Launch Enhancement 01 — Dynamic Application Branding)*
+
+### Applied & Verified Live (`mokhtalat-kheir-dev` / `yjkblpuwjnyeahniypmi`)
+- **Forward-Only Migrations Applied (`HTTP 201`):** `20261225000300_prelaunch_app_branding.sql` and compensating regex-precedence patch `20261225000400_fix_branding_url_regex.sql`. Added singleton `public.app_branding_settings` (defaults: `خير المختلط`, `Mokhtalat Kheir`, `خيرنا في لمّتنا`), column-scoped public read (`arabic_name`, `english_name`, `tagline`, `logo_url`, `updated_at`) for the Login page (keeping `anon` RPC execute grants at **`0`**), dedicated `app-branding` Storage bucket (`public: true`, `2 MB` limit, `PNG`/`JPG`/`WebP` only — completely separate from private `beneficiary-ids` and `expense-receipts`), and System-Admin-only audited RPCs (`get_app_branding_admin`, `update_app_branding`, `set_app_branding_logo`, `remove_app_branding_logo`).
+- **Edge Function `manage-branding-logo` v1 `ACTIVE` (`verify_jwt: true`):** Exact-origin CORS, active System Admin check via caller JWT, server-side `<= 2 MB` size limit and magic-byte validation (`PNG`/`JPEG`/`WebP`), explicit rejection of SVG/XML/HTML/scripts/executables (`MZ`/`ELF`/`PK`/`%PDF`), randomized UUID filenames, audit-actor integrity via caller JWT RPCs, and automatic cleanup of replaced/removed objects.
+- **Centralized Branding Provider & Dynamic Integration:** Added `BrandingProvider`/`useBranding`, `src/lib/branding.ts`, reusable aspect-ratio-preserving `BrandLogo` (`object-contain`), and System-Admin-only `إعدادات التطبيق` tab (`AppSettingsSection`) inside `AdminPage` with live preview before saving, logo upload/replace/remove, and instant dynamic updates across `LoginPage`, `AppShell` (desktop sidebar, mobile header, mobile drawer), `HomeInc1`, printable `ReportsPage`, Excel exports (`exportExcel.ts`), and `document.title` / meta tags.
+- **Verification Passed:** `73/73` unit/contract tests (incl. 7 new branding suites in `tests/branding/unit.test.ts`), live rollback-only DB/RLS/audit verification (`audit_added=3`, SVG/oversize/external-URL/dot-spoof/non-admin/anon denials), live HTTP checks (`200` on approved public columns, `401` on internal columns/`select *`/`PATCH`/missing or invalid Edge Function JWT), `compile_applet`, `tsc --noEmit`, `dist/` secret scan clean, and preview `HTTP 200`. Existing live DB rows preserved (`profiles: 1`, `campaigns: 1`, `audit_log: 3`, `branding_rows: 1`).
+- **Production Status — HOLD:** `OQ-06` remains a mandatory hard block; **no** production deployment performed.
+
+---
+
+## [1.6.0] — 2026-12-25 *(Increment 06 — Integrated QA, Usability & Release Readiness `T034`–`T038`)*
+
+### Verified Live (`mokhtalat-kheir-dev` / `yjkblpuwjnyeahniypmi`)
+- **End-to-End Scenarios A–K & RLS (`E2E_QA_OK`, Rollback-Only):** Executed full synthetic lifecycle across 7 isolated identities (`Admin`, `Treasurer`, `Admin+Treasurer`, `Supervisor`, `Member`, `Camp B Outsider`, `Deactivated`). Verified `DEC-052` collector-as-initial-custodian, Admin/Treasurer separation, transfer reserves/disputes, self-review prohibition, personal/mixed reimbursements & Admin reversals, beneficiary normalization/dedup/merge & private ID path-traversal protection, bag conservation (`conservation_delta = 0`), staged Excel import & repeat-hash guard, campaign closure carryover (`500.00 EGP` separate from donations), archived lock, immutable `audit_log`, cross-campaign isolation, and immediate revocation of explicit Supervisor ID-view grant. Live DB row counts verified unchanged post-rollback.
+- **Live HTTP Negative Security & Hygiene:** `anon` RPCs and table reads returned `401` (`42501`); unauth public Storage URLs returned `400/404`; Edge Function `sign-beneficiary-id` returned `401` on missing/invalid JWT and locked CORS to exact allowlisted dev origin; `dist/` secret scan found `0` hardcoded secrets/tokens; isolated temp `npm audit` reported `0` vulnerabilities across `342` packages.
+- **Mobile & RTL Audit Fix:** Verified `dir="rtl"`, `lang="ar"`, all 12 tables wrapped in `overflow-x-auto`, zero unsafe DOM calls, zero registered-charity claims (`OQ-11`). Fixed `ExcelImport.tsx` row decision `<select>` touch target (`min-h-[34px]` → `min-h-[44px]`). Re-ran `66/66` tests, `compile_applet`, `tsc --noEmit`, and preview `HTTP 200`.
+- **Release Documentation:** Added `docs/qa-report.md` and `docs/deployment-runbook.md`; updated `specs/000-mkms-mvp/tasks.md` and `README.md`.
+- **Production Status — HOLD:** `OQ-06` national ID retention/deletion policy remains a mandatory hard block; `T016`/`T036` physical-device volunteer QA, `T037` isolated staging backup/restore drill, interactive multi-session browser logins, and explicit `مسؤول الخزينة` assignment remain open human actions.
+
+---
+
 ## [1.5.0] — 2026-12-25 *(Increment 05 — Dashboard, Reports & Excel Import/Export `T028`–`T033` Live)*
 
 ### Applied & Verified Live (`mokhtalat-kheir-dev` / `yjkblpuwjnyeahniypmi`)

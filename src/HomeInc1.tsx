@@ -13,6 +13,7 @@ import {
 import { supabase } from './lib/supabase';
 import { isMissingDbObjectError, PENDING_INC5_MIGRATION_MSG_AR } from './lib/supabaseErrors';
 import { useAuth } from './features/auth/AuthContext';
+import { useBranding } from './features/branding/BrandingContext';
 import { useCampaigns } from './features/campaigns/CampaignContext';
 import { formatEgp } from './lib/normalize';
 import {
@@ -21,11 +22,13 @@ import {
   type CampaignDashboardStats,
 } from './types/domain';
 import type { AppRoute } from './components/layout/AppShell';
+import { BrandLogo } from './components/ui/BrandLogo';
 import { Button } from './components/ui/Button';
 import { Card, EmptyState, FeedbackBanner, LoadingState, StatusBadge } from './components/ui/Primitives';
 
 export function HomeInc1({ onNavigate }: { onNavigate: (route: AppRoute) => void }) {
   const { profile, isSystemAdmin, error: authError } = useAuth();
+  const { branding } = useBranding();
   const {
     campaigns,
     selectedCampaign,
@@ -93,9 +96,15 @@ export function HomeInc1({ onNavigate }: { onNavigate: (route: AppRoute) => void
 
   return (
     <div className="space-y-5">
-      <div className="space-y-1">
-        <h1 className="text-xl font-bold text-text-primary">أهلاً، {profile?.full_name}</h1>
-        <p className="text-sm text-text-secondary">خير المختلط — جروب الخير بالمختلط، المنصورة</p>
+      <div className="flex items-center gap-3">
+        <BrandLogo logoUrl={branding.logo_url} alt={branding.arabic_name} size="md" />
+        <div className="space-y-0.5 min-w-0">
+          <h1 className="text-xl font-bold text-text-primary">أهلاً، {profile?.full_name}</h1>
+          <p className="text-sm text-text-secondary truncate">
+            {branding.arabic_name}
+            {branding.tagline ? ` · ${branding.tagline}` : ' — جروب الخير بالمختلط، المنصورة'}
+          </p>
+        </div>
       </div>
 
       {(authError || error) && <FeedbackBanner tone="error" message={authError ?? error ?? ''} />}

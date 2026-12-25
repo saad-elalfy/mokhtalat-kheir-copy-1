@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AuthProvider, useAuth } from './features/auth/AuthContext';
+import { BrandingProvider } from './features/branding/BrandingContext';
 import { LoginPage } from './features/auth/LoginPage';
 import { CampaignProvider } from './features/campaigns/CampaignContext';
 import { AdminPage } from './features/admin/AdminPage';
@@ -85,9 +86,11 @@ function AuthenticatedGate() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <AuthenticatedGate />
-      </AuthProvider>
+      <BrandingProvider>
+        <AuthProvider>
+          <AuthenticatedGate />
+        </AuthProvider>
+      </BrandingProvider>
     </ErrorBoundary>
   );
 }

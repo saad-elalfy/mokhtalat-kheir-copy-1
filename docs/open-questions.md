@@ -29,7 +29,7 @@
 | ID | Topic | Current State | Blocking Gate | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | `OQ-06` | **National ID Retention & Deletion Policy** | Kept open until before production deployment. Do **not** invent a retention period or use real IDs in dev/test. | **Mandatory Pre-Production Release Gate** | **Deferred** |
-| `OQ-13` | **Official Logo Asset** | Owner will provide later; keep temporary text-based logo (`خير المختلط` / `Mokhtalat Kheir`). | Pre-launch branding | **Deferred** |
+| `OQ-13` | **Official Logo Asset** | Owner will provide later; fallback interim emblem/name (`خير المختلط` / `Mokhtalat Kheir`) active. Dynamic upload/replace/remove now supported via System-Admin `إعدادات التطبيق` (`DEC-053`). | Pre-launch branding | **Deferred (Asset Upload Ready)** |
 | `OQ-14` | **Constitution & Technology Stack** | Constitution `v1.1.0` (`P01`–`P16`) & recommended stack (React/TS/Tailwind/Lucide, Supabase PostgreSQL/Auth/Private Storage/RLS, Zod, GitHub, maintained Excel library approach) **Approved** (`DEC-006`, `DEC-048`). Exact Excel pkg/version verified in `T030`. | Gate 02 (`/speckit.plan`) — **Passed** | **Closed — Approved** |
 
 ---

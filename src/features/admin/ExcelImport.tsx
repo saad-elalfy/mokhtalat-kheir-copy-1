@@ -495,7 +495,7 @@ export function ExcelImport() {
                                 [r.id]: e.target.value as ImportRowDecision,
                               }))
                             }
-                            className="min-h-[34px] rounded-lg border border-border-subtle bg-surface-bg px-2 text-xs"
+                            className="min-h-[44px] rounded-lg border border-border-subtle bg-surface-bg px-2 text-xs"
                           >
                             <option value="pending">اختر قراراً…</option>
                             <option value="import">استيراد</option>

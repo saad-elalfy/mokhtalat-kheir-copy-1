@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Download, FileSpreadsheet, Printer, RefreshCw, ShieldAlert } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { isMissingDbObjectError, PENDING_INC5_MIGRATION_MSG_AR } from '../../lib/supabaseErrors';
+import { useBranding } from '../branding/BrandingContext';
 import { useCampaigns } from '../campaigns/CampaignContext';
 import { formatEgp } from '../../lib/normalize';
 import {
@@ -16,6 +17,7 @@ import {
   type CampaignReportsData,
 } from '../../types/domain';
 import { exportBeneficiariesPiiToExcel, exportReportToExcel } from '../excel/exportExcel';
+import { BrandLogo } from '../../components/ui/BrandLogo';
 import { Button } from '../../components/ui/Button';
 import { Card, EmptyState, FeedbackBanner, LoadingState, StatusBadge } from '../../components/ui/Primitives';
 
@@ -47,6 +49,7 @@ const REPORT_TABS: Array<{ key: ReportTab; label: string }> = [
 ];
 
 export function ReportsPage() {
+  const { branding } = useBranding();
   const { selectedCampaign, selectedCampaignId, selectedRole, isCampaignAdmin } = useCampaigns();
   const isSupervisorOrAdmin = isCampaignAdmin || selectedRole === 'supervisor';
 
@@ -135,7 +138,7 @@ export function ReportsPage() {
     setError(null);
     setSuccess(null);
     try {
-      await exportReportToExcel(tab, selectedCampaign.name, data);
+      await exportReportToExcel(tab, selectedCampaign.name, data, branding);
       setSuccess('تم إنشاء وتنزيل ملف Excel (RTL) بنجاح.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر تصدير التقرير.');
@@ -157,7 +160,8 @@ export function ReportsPage() {
       } else {
         await exportBeneficiariesPiiToExcel(
           selectedCampaign.name,
-          (rows as BeneficiaryPiiExportRow[]) ?? []
+          (rows as BeneficiaryPiiExportRow[]) ?? [],
+          branding
         );
         setSuccess('تم تصدير بيان المستحقين المصرح به (بدون صور البطاقات وبأرقام قومية مقنّعة).');
       }
@@ -221,9 +225,17 @@ export function ReportsPage() {
       </div>
 
       {/* Print-only Header */}
-      <div className="hidden print:block border-b pb-3">
-        <h1 className="text-xl font-bold">خير المختلط — {REPORT_TABS.find((t) => t.key === tab)?.label}</h1>
-        <p className="text-sm">جروب الخير بالمختلط، المنصورة · الحملة: {selectedCampaign.name}</p>
+      <div className="hidden print:flex items-center gap-3 border-b pb-3">
+        <BrandLogo logoUrl={branding.logo_url} alt={branding.arabic_name} size="md" />
+        <div>
+          <h1 className="text-xl font-bold">
+            {branding.arabic_name} — {REPORT_TABS.find((t) => t.key === tab)?.label}
+          </h1>
+          <p className="text-sm">
+            {branding.tagline ? `${branding.tagline} · ` : ''}جروب الخير بالمختلط، المنصورة · الحملة:{' '}
+            {selectedCampaign.name}
+          </p>
+        </div>
       </div>
 
       {pendingInc5 && <FeedbackBanner tone="info" message={PENDING_INC5_MIGRATION_MSG_AR} />}
@@ -796,7 +808,7 @@ export function ReportsPage() {
       )}
 
       <p className="text-[11px] text-text-secondary text-center pt-2">
-        خير المختلط — جروب الخير بالمختلط، المنصورة (مبادرة مجتمعية خيرية محلية). لا تتضمن التقارير أو ملفات التصدير أي صور لبطاقات الرقم القومي.
+        {branding.arabic_name} — جروب الخير بالمختلط، المنصورة (مبادرة مجتمعية خيرية محلية). لا تتضمن التقارير أو ملفات التصدير أي صور لبطاقات الرقم القومي.
       </p>
     </div>
   );

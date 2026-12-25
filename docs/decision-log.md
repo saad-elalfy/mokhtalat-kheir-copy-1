@@ -63,6 +63,7 @@ This register preserves complete decision history across Constitution, identity,
 | `DEC-050` | **Phase 06 Closure, `F-01`–`F-05` Resolutions & Phase 07 Increment 01 (`T001`–`T007`) Authorization** | Governance / Implementation | 2026-12-24 | **Approved by Owner** *(Inc 02–06 NOT authorized)* | Owner Authorization (Phase 07 Prompt) |
 | `DEC-051` | **Increment 01 Pre-Migration SQL Hardening (`M-01`–`M-03`, `L-01`–`L-06`)** | Security / Data Integrity | 2026-12-24 | **Hardened Locally — Pending Live Migration Approval** | Pre-Migration Audit (Inc 01 Only) |
 | `DEC-052` | **Financial Workflows Refactoring (Parts I–III: Initial Custody, Dynamic Expenses & Admin/Treasurer Separation)** | Financial Integrity / RBAC / UX | 2026-12-25 | **Approved & Applied Live (`20261225000100`)** | `MKMS_Financial_Workflows_Refactoring.md` |
+| `DEC-053` | **Dynamic Application Branding (`إعدادات التطبيق`, Dedicated `app-branding` Bucket & Magic-Byte Edge Function)** | Branding / Security / UX | 2026-12-25 | **Approved & Applied Live (`20261225000300`–`000400`)** | Pre-Launch Enhancement 01 (`OQ-13`) |
 
 ---
 
@@ -191,4 +192,11 @@ Recorded in full in [`specs/000-mkms-mvp/clarifications.md`](../specs/000-mkms-m
   - **Part I — Donations & Initial Custody:** Every new non-reversal cash/in-kind donation enters the **collector's custody** (`custodian_kind = 'member'`, `custodian_user_id = collector_user_id`), enforced by both `record_donation()` and trigger `enforce_donation_initial_custodian()` (execute revoked from `public, anon, authenticated`). Collector defaults to signed-in user; selecting another collector requires campaign Admin. Redundant custody inputs removed from `DonationsPage`.
   - **Part II — Expenses & Consistent Arabic Terminology:** Expense sources streamlined to `أموال الحملة`, `مالي الخاص`, and `دفع مختلط` (replacing `تقسيم مشترك`). Dynamic form hides/clears irrelevant fields on mode switch; mixed payment requires both portions strictly `> 0` with exact remaining-amount calculation. Standardized copy across UI and SQL: `التعويض` → `رد المستحقات`, `مبلغ التعويض` → `المبلغ المستحق للعضو`, `مستحق التعويض` → `العضو صاحب المستحقات`.
   - **Part III — Admin / Treasurer Separation:** Decoupled `Admin` role from `Treasurer` (`grant_treasury_custodian`). **Admin alone does NOT authorize treasury spending, outgoing treasury transfers, treasury receipt confirmation, or settling reimbursements from treasury.** Cumulative explicit roles supported including pure `Member + Treasurer` and `Admin + Treasurer`; non-system-admin self-escalation blocked (`42501`). Live DB intentionally remains at `active_treasurers_count: 0` until a human `مسؤول الخزينة` is explicitly assigned.
+
+### `DEC-053` — Dynamic Application Branding *(Live on Dev `2026-12-25`)*
+- Added application-level singleton table `public.app_branding_settings` (defaults: `خير المختلط`, `Mokhtalat Kheir`, `خيرنا في لمّتنا`), independent of individual campaigns.
+- Enforced strict System-Admin-only mutations via audited `SECURITY DEFINER` RPCs (`branding.updated`, `branding.logo_updated`, `branding.logo_removed`) with zero `anon` RPC execute grants.
+- Public read on Login page uses column-scoped `GRANT SELECT (arabic_name, english_name, tagline, logo_url, updated_at)` only.
+- Logo assets use a dedicated `app-branding` Storage bucket (`public: true`, `2 MB`, `PNG`/`JPG`/`WebP` only — completely separate from private `beneficiary-ids` and `expense-receipts`) with **zero** direct client write policies; all uploads/replacements/removals run through Edge Function `manage-branding-logo` enforcing server-side magic-byte checks and rejecting SVG/XML/HTML/scripts/executables.
+- Centralized `BrandingProvider` applies changes dynamically without rebuilding across Login, AppShell, Dashboard, printable Reports, Excel exports, and `document.title`. Official logo asset (`OQ-13`) can now be uploaded anytime via `إعدادات التطبيق`.
 
