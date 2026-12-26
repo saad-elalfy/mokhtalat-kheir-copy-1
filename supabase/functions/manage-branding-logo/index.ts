@@ -27,22 +27,38 @@ const DEFAULT_ALLOWED_ORIGINS = new Set([
   'https://ais-pre-zdij3lxdpdb36dvgn36p34-136308452491.europe-west2.run.app',
 ]);
 
-function buildCorsHeaders(req: Request): HeadersInit {
-  const configuredOrigin = (Deno.env.get('APP_ORIGIN') ?? '').trim();
-  const origin = (req.headers.get('origin') ?? '').trim();
-  const isAllowed =
-    (configuredOrigin !== '' && origin === configuredOrigin) ||
-    DEFAULT_ALLOWED_ORIGINS.has(origin);
-  const allow = isAllowed
-    ? origin
-    : configuredOrigin || 'https://ais-dev-zdij3lxdpdb36dvgn36p34-136308452491.europe-west2.run.app';
-  return {
-    'Access-Control-Allow-Origin': allow,
+function normalizeOrigin(raw: string): string {
+  return raw.trim().replace(/\/+$/, '');
+}
+
+function getAllowedOrigins(): Set<string> {
+  const allowed = new Set(DEFAULT_ALLOWED_ORIGINS);
+  const configured = (Deno.env.get('APP_ORIGIN') ?? '').trim();
+  if (configured !== '') {
+    for (const part of configured.split(',')) {
+      const origin = normalizeOrigin(part);
+      if (origin !== '' && origin !== '*' && origin.startsWith('https://')) {
+        allowed.add(origin);
+      }
+    }
+  }
+  return allowed;
+}
+
+function buildCorsHeaders(req: Request): { headers: HeadersInit; originAllowed: boolean } {
+  const allowedOrigins = getAllowedOrigins();
+  const origin = normalizeOrigin(req.headers.get('origin') ?? '');
+  const originAllowed = origin === '' || allowedOrigins.has(origin);
+  const baseHeaders: Record<string, string> = {
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
     'Cache-Control': 'no-store',
     Vary: 'Origin',
   };
+  if (origin !== '' && originAllowed) {
+    baseHeaders['Access-Control-Allow-Origin'] = origin;
+  }
+  return { headers: baseHeaders, originAllowed };
 }
 
 function jsonResponse(body: Record<string, unknown>, status: number, headers: HeadersInit): Response {
@@ -50,6 +66,48 @@ function jsonResponse(body: Record<string, unknown>, status: number, headers: He
     status,
     headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' },
   });
+}
+
+function readUint16BE(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset] << 8) | bytes[offset + 1];
+}
+
+function readUint32BE(bytes: Uint8Array, offset: number): number {
+  return (
+    ((bytes[offset] << 24) |
+      (bytes[offset + 1] << 16) |
+      (bytes[offset + 2] << 8) |
+      bytes[offset + 3]) >>>
+    0
+  );
+}
+
+function readUint32LE(bytes: Uint8Array, offset: number): number {
+  return (
+    (bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24)) >>>
+    0
+  );
+}
+
+function readAscii(bytes: Uint8Array, offset: number, length: number): string {
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += String.fromCharCode(bytes[offset + i]);
+  }
+  return out;
+}
+
+function isAsciiLetters(bytes: Uint8Array, offset: number, length: number): boolean {
+  for (let i = 0; i < length; i++) {
+    const c = bytes[offset + i];
+    const isUpper = c >= 0x41 && c <= 0x5a;
+    const isLower = c >= 0x61 && c <= 0x7a;
+    if (!isUpper && !isLower) return false;
+  }
+  return true;
 }
 
 function hasTextMarkupHeader(bytes: Uint8Array): boolean {
@@ -69,63 +127,236 @@ function hasTextMarkupHeader(bytes: Uint8Array): boolean {
   );
 }
 
+function containsDangerousMarkup(bytes: Uint8Array, start: number, end: number): boolean {
+  const sliceEnd = Math.min(end, bytes.byteLength);
+  let text = '';
+  for (let i = start; i < sliceEnd; i++) {
+    text += String.fromCharCode(bytes[i]);
+  }
+  const lower = text.toLowerCase();
+  return lower.includes('<script') || lower.includes('<svg') || lower.includes('<html');
+}
+
+function isValidPng(bytes: Uint8Array): boolean {
+  // Minimum valid PNG requires signature (8) + IHDR chunk (25) + IDAT chunk (12+) + IEND chunk (12)
+  if (bytes.byteLength < 57) return false;
+  if (
+    bytes[0] !== 0x89 ||
+    bytes[1] !== 0x50 ||
+    bytes[2] !== 0x4e ||
+    bytes[3] !== 0x47 ||
+    bytes[4] !== 0x0d ||
+    bytes[5] !== 0x0a ||
+    bytes[6] !== 0x1a ||
+    bytes[7] !== 0x0a
+  ) {
+    return false;
+  }
+
+  // First chunk must be IHDR (length = 13)
+  const ihdrLen = readUint32BE(bytes, 8);
+  const ihdrType = readAscii(bytes, 12, 4);
+  if (ihdrLen !== 13 || ihdrType !== 'IHDR') return false;
+
+  const width = readUint32BE(bytes, 16);
+  const height = readUint32BE(bytes, 20);
+  const bitDepth = bytes[24];
+  const colorType = bytes[25];
+  const compression = bytes[26];
+  const filter = bytes[27];
+  const interlace = bytes[28];
+
+  if (width < 1 || height < 1) return false;
+  if (compression !== 0 || filter !== 0 || (interlace !== 0 && interlace !== 1)) return false;
+
+  const validBitDepths: Record<number, number[]> = {
+    0: [1, 2, 4, 8, 16], // Grayscale
+    2: [8, 16], // RGB
+    3: [1, 2, 4, 8], // Indexed palette (supports transparency via tRNS)
+    4: [8, 16], // Grayscale + Alpha
+    6: [8, 16], // RGBA (transparent PNG)
+  };
+  const allowedDepths = validBitDepths[colorType];
+  if (!allowedDepths || !allowedDepths.includes(bitDepth)) return false;
+
+  // Walk PNG chunks safely; allows standard metadata chunks (incl. iTXt XMP <?xml)
+  let offset = 33; // 8 (sig) + 4 (len) + 4 (IHDR) + 13 (data) + 4 (CRC)
+  let hasIdat = false;
+  while (offset + 12 <= bytes.byteLength) {
+    const chunkLen = readUint32BE(bytes, offset);
+    if (!isAsciiLetters(bytes, offset + 4, 4)) return false;
+    const chunkType = readAscii(bytes, offset + 4, 4);
+    const nextOffset = offset + 12 + chunkLen;
+    if (nextOffset > bytes.byteLength) return false;
+
+    if (chunkType === 'IHDR') return false; // Duplicate IHDR is invalid
+    if (chunkType === 'IDAT') hasIdat = true;
+    if (chunkType === 'IEND') {
+      if (chunkLen !== 0 || !hasIdat) return false;
+      if (nextOffset < bytes.byteLength && containsDangerousMarkup(bytes, nextOffset, Math.min(bytes.byteLength, nextOffset + 1024))) {
+        return false;
+      }
+      return true;
+    }
+
+    offset = nextOffset;
+  }
+
+  return false;
+}
+
+function isValidJpeg(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 12) return false;
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return false;
+
+  let offset = 2;
+  let hasSof = false;
+
+  while (offset < bytes.byteLength) {
+    if (bytes[offset] !== 0xff) return false;
+    while (offset < bytes.byteLength && bytes[offset] === 0xff) offset++;
+    if (offset >= bytes.byteLength) return false;
+
+    const marker = bytes[offset++];
+    if (marker === 0x00) return false;
+    if (marker === 0xd9) return false; // EOI before SOS
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      continue;
+    }
+
+    if (offset + 2 > bytes.byteLength) return false;
+    const segLen = readUint16BE(bytes, offset);
+    if (segLen < 2 || offset + segLen > bytes.byteLength) return false;
+
+    // SOF frame header (baseline, extended, progressive, lossless, etc.)
+    const isSof =
+      (marker >= 0xc0 && marker <= 0xc3) ||
+      (marker >= 0xc5 && marker <= 0xc7) ||
+      (marker >= 0xc9 && marker <= 0xcb) ||
+      (marker >= 0xcd && marker <= 0xcf);
+    if (isSof) {
+      if (segLen < 8) return false;
+      const height = readUint16BE(bytes, offset + 3);
+      const width = readUint16BE(bytes, offset + 5);
+      if (width < 1 || height < 1) return false;
+      hasSof = true;
+    }
+
+    if (marker === 0xda) {
+      // SOS reached: compressed entropy scan follows; do not inspect scan bytes as text
+      return hasSof;
+    }
+
+    offset += segLen;
+  }
+
+  return false;
+}
+
+function isValidWebp(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 20) return false;
+  if (
+    bytes[0] !== 0x52 ||
+    bytes[1] !== 0x49 ||
+    bytes[2] !== 0x46 ||
+    bytes[3] !== 0x46 ||
+    bytes[8] !== 0x57 ||
+    bytes[9] !== 0x45 ||
+    bytes[10] !== 0x42 ||
+    bytes[11] !== 0x50
+  ) {
+    return false;
+  }
+
+  const riffSize = readUint32LE(bytes, 4);
+  if (riffSize < 12 || riffSize + 8 > bytes.byteLength) return false;
+
+  const fourCC = readAscii(bytes, 12, 4);
+  const chunkSize = readUint32LE(bytes, 16);
+  const paddedChunkEnd = 20 + chunkSize;
+  if (paddedChunkEnd > bytes.byteLength) return false;
+
+  if (fourCC === 'VP8 ') {
+    if (chunkSize < 10 || bytes.byteLength < 30) return false;
+    // Keyframe start code 9d 01 2a
+    if (bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) return false;
+    const width = (bytes[26] | (bytes[27] << 8)) & 0x3fff;
+    const height = (bytes[28] | (bytes[29] << 8)) & 0x3fff;
+    return width >= 1 && height >= 1;
+  }
+
+  if (fourCC === 'VP8L') {
+    if (chunkSize < 5 || bytes.byteLength < 25) return false;
+    if (bytes[20] !== 0x2f) return false;
+    const b1 = bytes[21];
+    const b2 = bytes[22];
+    const b3 = bytes[23];
+    const b4 = bytes[24];
+    const width = 1 + (b1 | ((b2 & 0x3f) << 8));
+    const height = 1 + (((b2 & 0xc0) >> 6) | (b3 << 2) | ((b4 & 0x0f) << 10));
+    return width >= 1 && height >= 1;
+  }
+
+  if (fourCC === 'VP8X') {
+    if (chunkSize !== 10 || bytes.byteLength < 30) return false;
+    const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+    const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+    return width >= 1 && height >= 1;
+  }
+
+  return false;
+}
+
 function detectImageFormat(bytes: Uint8Array): { mime: 'image/png' | 'image/jpeg' | 'image/webp'; ext: 'png' | 'jpg' | 'webp' } | null {
   if (bytes.byteLength < 12) return null;
-  if (hasTextMarkupHeader(bytes)) return null;
 
-  // Reject PE (MZ), ELF, Mach-O, ZIP/JAR, PDF headers explicitly
+  // Reject PE (MZ), ELF, ZIP/JAR, PDF headers explicitly
   if (bytes[0] === 0x4d && bytes[1] === 0x5a) return null; // MZ
   if (bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) return null; // ELF
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return null; // PK/ZIP
   if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return null; // %PDF
 
+  // Structural binary validation runs BEFORE text-markup scan so valid PNG/JPEG/WebP
+  // images carrying legitimate EXIF/XMP `<?xml` metadata chunks are never falsely rejected.
   // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
+  if (isValidPng(bytes)) {
     return { mime: 'image/png', ext: 'png' };
   }
 
   // JPEG: FF D8 FF
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+  if (isValidJpeg(bytes)) {
     return { mime: 'image/jpeg', ext: 'jpg' };
   }
 
   // WebP: RIFF....WEBP
-  if (
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
+  if (isValidWebp(bytes)) {
     return { mime: 'image/webp', ext: 'webp' };
   }
+
+  // Explicitly reject non-image markup/scripts (SVG, XML, HTML, scripts, shebang)
+  if (hasTextMarkupHeader(bytes)) return null;
 
   return null;
 }
 
 function normalizeDeclaredMime(raw: string): string {
-  const lower = raw.trim().toLowerCase();
-  if (lower === 'image/jpg') return 'image/jpeg';
+  const lower = raw.split(';')[0].trim().toLowerCase();
+  if (lower === 'image/jpg' || lower === 'image/pjpeg') return 'image/jpeg';
+  if (lower === 'image/x-png') return 'image/png';
   return lower;
 }
 
 Deno.serve(async (req: Request) => {
-  const cors = buildCorsHeaders(req);
+  const { headers: cors, originAllowed } = buildCorsHeaders(req);
 
   if (req.method === 'OPTIONS') {
+    if (!originAllowed) {
+      return jsonResponse({ error: 'مصدر الطلب غير مسموح به.' }, 403, cors);
+    }
     return new Response(null, { status: 204, headers: cors });
+  }
+  if (!originAllowed) {
+    return jsonResponse({ error: 'مصدر الطلب غير مسموح به.' }, 403, cors);
   }
   if (req.method !== 'POST' && req.method !== 'DELETE') {
     return jsonResponse({ error: 'طريقة الطلب غير مدعومة.' }, 405, cors);

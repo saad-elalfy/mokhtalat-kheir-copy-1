@@ -8,7 +8,10 @@ import {
   BRANDING_NAME_MAX,
   BRANDING_TAGLINE_MAX,
   DEFAULT_APP_BRANDING,
+  detectBrandingImageFormat,
   formatLogoSizeAr,
+  mapBrandingUploadErrorAr,
+  normalizeBrandingMime,
   validateBrandingLogoFile,
   validateBrandingTextInput,
   type AppBrandingAdmin,
@@ -26,6 +29,7 @@ export function AppSettingsSection() {
   const { applyBranding, refreshBranding } = useBranding();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileCheckSeqRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
   const [pendingMigration, setPendingMigration] = useState(false);
@@ -124,7 +128,7 @@ export function AppSettingsSection() {
 
   const hasChanges = Boolean(pendingLogoFile || markRemoveLogo || hasTextChanges);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setError(null);
     setSuccess(null);
     setFieldErrors((prev) => ({ ...prev, logo: undefined }));
@@ -137,6 +141,37 @@ export function AppSettingsSection() {
     const validation = validateBrandingLogoFile(file);
     if (!validation.ok) {
       setFieldErrors((prev) => ({ ...prev, logo: validation.error }));
+      return;
+    }
+
+    const seq = ++fileCheckSeqRef.current;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (seq !== fileCheckSeqRef.current) return;
+
+      const detected = detectBrandingImageFormat(bytes);
+      if (!detected) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          logo: 'محتوى الملف غير مدعوم أو تالف. يُسمح فقط بصور PNG أو JPG أو WebP حقيقية.',
+        }));
+        return;
+      }
+
+      const declaredMime = normalizeBrandingMime(file.type);
+      if (declaredMime !== '' && declaredMime !== detected.mime) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          logo: 'نوع الملف المعلن لا يطابق محتواه الفعلي. يرجى رفع صورة PNG أو JPG أو WebP سليمة.',
+        }));
+        return;
+      }
+    } catch {
+      if (seq !== fileCheckSeqRef.current) return;
+      setFieldErrors((prev) => ({
+        ...prev,
+        logo: 'تعذر قراءة ملف الصورة المختار. يرجى اختيار ملف سليم.',
+      }));
       return;
     }
 
@@ -178,31 +213,63 @@ export function AppSettingsSection() {
   };
 
   const callLogoFunction = async (method: 'POST' | 'DELETE', file?: File) => {
-    if (!clientEnv.supabaseUrl || !clientEnv.supabaseAnonKey || !session?.access_token) {
-      throw new Error('جلسة الدخول غير متوفرة. يرجى تسجيل الدخول مرة أخرى.');
+    if (!clientEnv.supabaseUrl || !clientEnv.supabaseAnonKey) {
+      throw new Error('إعدادات الاتصال بالخادم غير مكتملة.');
+    }
+
+    let accessToken = session?.access_token ?? null;
+    if (supabase) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        accessToken = sessionData.session?.access_token ?? accessToken;
+      } catch {
+        // Fall back to current context token; server still validates JWT authoritatively
+      }
+    }
+
+    if (!accessToken) {
+      throw new Error('جلسة الدخول غير متوفرة أو منتهية. يرجى تسجيل الدخول مرة أخرى.');
     }
 
     const endpoint = `${clientEnv.supabaseUrl.replace(/\/$/, '')}/functions/v1/manage-branding-logo`;
     const headers: Record<string, string> = {
-      Authorization: `Bearer ${session.access_token}`,
+      Authorization: `Bearer ${accessToken}`,
       apikey: clientEnv.supabaseAnonKey,
     };
 
     let body: BodyInit | undefined;
     if (method === 'POST' && file) {
       const form = new FormData();
-      form.append('file', file);
+      form.append('file', file, file.name || 'logo');
       body = form;
     }
 
-    const response = await fetch(endpoint, { method, headers, body });
-    const json = (await response.json().catch(() => ({}))) as {
-      error?: string;
-      branding?: Partial<AppBrandingAdmin>;
-    };
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
+
+    let response: Response;
+    try {
+      response = await fetch(endpoint, { method, headers, body, signal: controller.signal });
+    } catch (err) {
+      throw new Error(mapBrandingUploadErrorAr(err));
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+
+    const rawText = await response.text().catch(() => '');
+    let json: { error?: string; branding?: Partial<AppBrandingAdmin> } = {};
+    if (rawText) {
+      try {
+        json = JSON.parse(rawText) as { error?: string; branding?: Partial<AppBrandingAdmin> };
+      } catch {
+        json = {};
+      }
+    }
 
     if (!response.ok) {
-      throw new Error(json.error || 'تعذر تحديث شعار التطبيق على الخادم.');
+      throw new Error(
+        (json.error && json.error.trim()) || mapBrandingUploadErrorAr(null, response.status)
+      );
     }
 
     return json.branding;
@@ -222,6 +289,7 @@ export function AppSettingsSection() {
     }
     setFieldErrors({});
 
+    const wasRemovingLogo = markRemoveLogo && Boolean(savedMeta?.logo_url);
     setSaving(true);
     try {
       // 1. Upload / replace / remove logo via server-side Edge Function (magic-byte check + Storage cleanup)
@@ -230,9 +298,12 @@ export function AppSettingsSection() {
 
       if (pendingLogoFile) {
         const logoResult = await callLogoFunction('POST', pendingLogoFile);
-        latestLogoUrl = logoResult?.logo_url ?? latestLogoUrl;
+        if (!logoResult?.logo_url) {
+          throw new Error('لم يُرجع الخادم رابط الشعار بعد الرفع. يرجى إعادة المحاولة.');
+        }
+        latestLogoUrl = logoResult.logo_url;
         logoUpdated = true;
-      } else if (markRemoveLogo && savedMeta?.logo_url) {
+      } else if (wasRemovingLogo) {
         await callLogoFunction('DELETE');
         latestLogoUrl = null;
         logoUpdated = true;
@@ -282,7 +353,7 @@ export function AppSettingsSection() {
         setSuccess('تم حفظ شعار التطبيق وبيانات الهوية وتطبيقها فوراً.');
       } else if (logoUpdated) {
         setSuccess(
-          markRemoveLogo
+          wasRemovingLogo
             ? 'تمت إزالة الشعار المخصص والعودة إلى الشعار الافتراضي.'
             : 'تم رفع شعار التطبيق وتطبيقه فوراً.'
         );
@@ -290,7 +361,7 @@ export function AppSettingsSection() {
         setSuccess('تم حفظ إعدادات هوية التطبيق وتطبيقها فوراً.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر حفظ إعدادات التطبيق.');
+      setError(mapBrandingUploadErrorAr(err));
     } finally {
       setSaving(false);
     }
@@ -404,7 +475,7 @@ export function AppSettingsSection() {
               ref={fileInputRef}
               type="file"
               accept={BRANDING_ACCEPT_ATTR}
-              onChange={handleFileChange}
+              onChange={(e) => void handleFileChange(e)}
               className="sr-only"
               aria-label="اختيار ملف شعار التطبيق"
             />
