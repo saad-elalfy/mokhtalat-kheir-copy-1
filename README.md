@@ -31,6 +31,11 @@
 
 ---
 
+## أدلة الاستخدام والاستضافة
+
+- [دليل الاستخدام العربي للمدير والمشرف والمتطوع](docs/user-guide-ar.md)
+- [دليل الاستضافة على Cloudflare Pages وVercel وحدود التشغيل المجاني](docs/hosting-guide-ar.md)
+
 ## Documentation Index
 
 ### Phase 00 — Governance & Foundation
